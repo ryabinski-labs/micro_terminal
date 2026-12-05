@@ -6,6 +6,12 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Drag a file or image onto a terminal window to insert its shell-escaped absolute path.
+  Files from Finder keep their path; image data dragged from a browser is saved as a
+  temporary PNG first. Multiple files are space-separated.
+
 ## [1.0.1] - 2026-12-05
 
 ### Fixed

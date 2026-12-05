@@ -3,7 +3,7 @@ feature: micro-terminal
 title: micro_terminal v1
 source:
   prd: docs/prd/micro-terminal.md
-  prd_sha256: 3c3ea27ef3981907b50c890d19af476dbf2fcd5a0836aa2805bb20d117542b83
+  prd_sha256: 0ad8cad098dd5aa9e17d4b46363a339039f8ee8bd73747c292e6f9fd622af755
 defaults:
   priority: P2
 non_goals:
@@ -1048,3 +1048,51 @@ requirements:
         oracle: report.copied_text == "ci_queue_autoscale.py"
         doubles: none — real app, real resize, real mouse drag, real pasteboard
         status: green
+  # ---------------------------------------------------------------- S7 drag/drop
+  - id: REQ-026
+    text: Dragging a file or image onto a terminal window inserts its shell-escaped absolute path at the prompt; multiple files are space-separated with a trailing space. Browser image data is saved as a temporary PNG and its path inserted.
+    priority: P0
+    type: functional
+    prd_ref: "§5 S7; user request 2026-12-05 (drag an image into the terminal)"
+    scenarios:
+      - id: SC-026-a
+        test_ref: Tests/TermCoreTests/FileDropTests.swift::TestSC_026_a
+        level: unit
+        title: A plain dropped path is inserted bare
+        given: the path /Users/x/image.png
+        when: it is encoded for the PTY
+        then: the bytes are the path plus a trailing space
+        oracle: FileDrop.encode(...) == "/Users/x/image.png "
+        doubles: none — pure function
+        status: green
+      - id: SC-026-b
+        test_ref: Tests/TermCoreTests/FileDropTests.swift::TestSC_026_b
+        level: unit
+        title: Spaces, quotes, and shell metacharacters are quoted
+        given: paths with a space, a single quote, and $HOME
+        when: they are shell-quoted
+        then: each is wrapped in single quotes and embedded quotes become '\'' 
+        oracle: quote("/Users/x/my image.png") == "'/Users/x/my image.png'" and quote("it's") == "'it'\''s'"
+        doubles: none — pure function
+        status: green
+      - id: SC-026-c
+        test_ref: Tests/TermCoreTests/FileDropTests.swift::TestSC_026_c
+        level: unit
+        title: Multiple paths are space-separated with one trailing space
+        given: two paths, one containing a space
+        when: they are encoded
+        then: the bytes are both quoted paths separated by a space plus one trailing space; empty input is a no-op
+        oracle: encode(["/a.png", "/b c.png"]) == "/a.png '/b c.png' " and encode([]) == []
+        doubles: none — pure function
+        status: green
+      - id: SC-026-d
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_026_d
+        level: acceptance
+        title: Drop an image file with a space in its name and execute it
+        given: an executable PNG-named script at a path containing a space
+        when: the app drops the path, Return is sent, and the script runs
+        then: the script records the exact unquoted path it received
+        oracle: the marker file equals the image path
+        doubles: app drop hook (the same insertion path as performDragOperation); the pasteboard extraction is not exercised
+        status: green
+        notes: "The test hook bypasses NSDraggingInfo; it verifies the shell insertion and quoting that performDragOperation calls."

@@ -100,6 +100,9 @@ final class TestRunner {
                   let fr = step["from_row"] as? Int, let tc = step["to_col"] as? Int,
                   let tr = step["to_row"] as? Int else { return }
             window.view.debugDrag(fromCol: fc, fromRow: fr, toCol: tc, toRow: tr)
+        case "drop":
+            guard let window = window(step), let paths = step["paths"] as? [String] else { return }
+            window.view.debugDrop(paths: paths)
         case "copy":
             guard let window = window(step) else { return }
             window.copySelection()

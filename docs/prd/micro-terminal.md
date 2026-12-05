@@ -73,6 +73,7 @@ The user often runs out of memory on their Mac, and the terminal is one of the a
 - **[P0]** S7. As a user, I want to select, copy, and paste text, so that I can move commands in and out of the terminal.
   - [ ] Given text on screen or in scrollback, when the user drags to select and presses Cmd-C, then the plain text (trailing spaces trimmed, soft-wrapped lines joined) is on the pasteboard.
   - [ ] Given a program enabled bracketed paste mode, when the user presses Cmd-V, then the pasted text is sent wrapped in ESC[200~ and ESC[201~.
+  - [ ] Given a file or image is dragged onto a window, when it is dropped, then its shell-escaped absolute path is inserted at the prompt; multiple files are space-separated with a trailing space. Image data dragged from a browser is saved as a temporary PNG and its path inserted. No image data is sent inline (non-goal).
 - **[P0]** S8. As a new user, I want to install a signed app, so that macOS lets me open it without warnings.
   - [ ] Given a tagged release, when CI finishes, then GitHub Releases has a universal (arm64 and x86_64) `.dmg` that passes `spctl -a -vv` and `xcrun stapler validate`, and `brew install --cask micro-terminal` installs it.
 - **[P0]** S9. As a user, I want more than one terminal, so that I can run several shells at once.

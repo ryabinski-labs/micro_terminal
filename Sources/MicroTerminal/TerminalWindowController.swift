@@ -121,8 +121,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         // Visible build stamp: a running app does not hot-reload when the bundle is
         // rebuilt, so users can confirm they launched the new build.
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "1.0.1"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "2"
+            ?? "1.0.2"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "3"
         window.subtitle = "micro_terminal \(version) (\(build))"
         window.tabbingMode = .disallowed
         view = TerminalView(frame: NSRect(origin: .zero, size: contentSize))
@@ -418,6 +418,15 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
                                            charactersIgnoringModifiers: character,
                                            isARepeat: false, keyCode: keyCode) else { return }
         view.keyDown(with: event)
+    }
+
+    /// Insert shell-quoted paths for a file/image drop at the current prompt.
+    func insertDropped(paths: [String]) {
+        let bytes = FileDrop.encode(paths: paths)
+        guard !bytes.isEmpty else { return }
+        session.write(bytes)
+        noteActivity()
+        view.needsDisplay = true
     }
 
     func noteActivity() {
