@@ -150,7 +150,11 @@ final class TerminalView: NSView {
     }
 
     private func canAccept(_ pasteboard: NSPasteboard) -> Bool {
-        !fileURLs(from: pasteboard).isEmpty || imageFile(from: pasteboard) != nil
+        // Do not call imageFile here: draggingUpdated fires continuously, and saving the
+        // PNG on every update would litter the temporary directory. Write it only on drop.
+        !fileURLs(from: pasteboard).isEmpty
+            || pasteboard.data(forType: .png) != nil
+            || pasteboard.data(forType: .tiff) != nil
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -181,8 +185,9 @@ final class TerminalView: NSView {
         isDropTarget = false
         needsDisplay = true
         let pasteboard = sender.draggingPasteboard
-        if !fileURLs(from: pasteboard).isEmpty {
-            handleDroppedURLs(fileURLs(from: pasteboard))
+        let urls = fileURLs(from: pasteboard)
+        if !urls.isEmpty {
+            handleDroppedURLs(urls)
             return true
         }
         if let image = imageFile(from: pasteboard) {
