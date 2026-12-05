@@ -27,7 +27,7 @@ jobs:
       matrix:
         include:
           - language: swift
-            os: macos-14
+            os: macos-15
             build-mode: autobuild
           - language: actions
             os: ubuntu-latest

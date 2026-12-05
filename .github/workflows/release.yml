@@ -14,7 +14,7 @@ concurrency:
 jobs:
   release:
     name: Sign, notarize, and publish the DMG
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 45
     permissions:
       contents: write # create the release and upload assets
