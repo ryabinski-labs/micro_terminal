@@ -39,7 +39,7 @@ memory back when windows are idle or hidden.
 ## Quick start
 
 ```sh
-git clone https://github.com/cigan1/micro_terminal.git
+git clone https://github.com/ryabinski-labs/micro_terminal.git
 cd micro_terminal
 swift build -c release
 ./scripts/build-app.sh
@@ -51,7 +51,7 @@ open build/micro_terminal.app
 Build from source on macOS 14+ with Xcode 16+ (Swift 6):
 
 ```sh
-git clone https://github.com/cigan1/micro_terminal.git
+git clone https://github.com/ryabinski-labs/micro_terminal.git
 cd micro_terminal
 swift build -c release
 ./scripts/build-app.sh

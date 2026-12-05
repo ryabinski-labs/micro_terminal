@@ -2,10 +2,10 @@ cask "micro-terminal" do
   version "1.0.1"
   sha256 "REPLACE_WITH_DMG_SHA256"
 
-  url "https://github.com/cigan1/micro_terminal/releases/download/v#{version}/micro_terminal.dmg"
+  url "https://github.com/ryabinski-labs/micro_terminal/releases/download/v#{version}/micro_terminal.dmg"
   name "micro_terminal"
   desc "Memory-lean macOS terminal with compressed scrollback"
-  homepage "https://github.com/cigan1/micro_terminal"
+  homepage "https://github.com/ryabinski-labs/micro_terminal"
 
   livecheck do
     url :url

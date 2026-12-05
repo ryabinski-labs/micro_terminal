@@ -16,7 +16,7 @@ set is intentionally narrow.
 Requirements: macOS 14+, Xcode 16+ (Swift 6), Xcode command-line tools.
 
 ```sh
-git clone https://github.com/cigan1/micro_terminal.git
+git clone https://github.com/ryabinski-labs/micro_terminal.git
 cd micro_terminal
 swift build
 swift test
