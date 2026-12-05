@@ -1,0 +1,166 @@
+# micro_terminal
+
+A memory-lean macOS terminal built with Swift and AppKit. It behaves like a small
+Terminal.app — login shell, 256-color and 24-bit color, alternate screen, bracketed
+paste, multiple windows, find, settings, copy/paste — and treats memory as its primary
+design constraint.
+
+**Problem:** a terminal that is always open should not hold hundreds of megabytes of
+inactive scrollback and graphics.
+
+![micro_terminal showing a small shell session](docs/screenshot.png)
+
+## Who it's for
+
+**Audience:** macOS developers and power users on 8–24 GB Macs who keep a terminal open
+all day next to memory-heavy apps.
+
+**Purpose:** a small, native terminal that is comfortable for everyday shell work without
+becoming one of the largest apps on the machine.
+
+**Outcome:** a terminal that looks and behaves like Terminal.app for prompts, colors,
+vim/htop/less/tmux, copy/paste, and multiple windows, while compressing history and giving
+memory back when windows are idle or hidden.
+
+## When to use it
+
+- You want a native macOS terminal with a deliberately small feature set.
+- You care about physical memory, scrollback cost, and idle CPU.
+- You want multiple windows, find-in-scrollback, settings, and copy/paste without tabs or
+  inline images.
+
+## When not to use it
+
+- You need tabs, split panes, inline images, font ligatures, plugins, a scripting API, or
+  an in-app auto-updater. These are explicit non-goals.
+- You need Linux or Windows support, or a disk-backed unlimited scrollback.
+- You need a terminal that ships with a signed/notarized release today; see Status.
+
+## Quick start
+
+```sh
+git clone https://github.com/cigan1/micro_terminal.git
+cd micro_terminal
+swift build -c release
+./scripts/build-app.sh
+open build/micro_terminal.app
+```
+
+## Installation
+
+Build from source on macOS 14+ with Xcode 16+ (Swift 6):
+
+```sh
+git clone https://github.com/cigan1/micro_terminal.git
+cd micro_terminal
+swift build -c release
+./scripts/build-app.sh
+open build/micro_terminal.app
+```
+
+`build/micro_terminal.app` is the runnable app. A signed, notarized DMG and a Homebrew
+cask are planned for the first public release.
+
+## At a glance
+
+| | |
+| --- | --- |
+| Platform | macOS 14 Sonoma or newer |
+| Built with | Swift 6, AppKit, CoreText, Dispatch, Apple Compression |
+| Runtime dependencies | none |
+| Memory | 44 MB for one active 900×600 window with 10,000 lines of history |
+| Throughput | 100 MB `cat` in 5 s or less |
+| License | MIT |
+
+## Why
+
+A terminal is open all day, and macOS terminals are often among the largest apps on the
+machine. `micro_terminal` keeps the feature set small and manages memory explicitly:
+10,000 lines of compressed scrollback, hot rows compressed as output settles, hidden
+windows trimmed, and glyph/color caches dropped when they are not needed.
+
+## Status
+
+Pre-1.0, source available. The terminal core, selection/copy, mouse reporting, settings,
+find, memory trimming, and acceptance suite are implemented and tested.
+
+Known release blockers are tracked in the PRD and TDD artifact:
+
+- `SC-004-i`: recorded vttest goldens from xterm have not been captured (needs XQuartz).
+- `SC-006-e`: macOS keeps a minimized window's ~16 MB backing surface; the 10 MB hidden
+  budget is not met yet.
+- `SC-011-a`: the signed, notarized DMG needs a Developer ID certificate.
+- A Homebrew cask will be submitted with the first signed release.
+
+## Build and run
+
+Requirements: macOS 14+, Xcode 16+ (Swift 6), and the Xcode command-line tools.
+
+```sh
+swift build -c release
+./scripts/build-app.sh
+open build/micro_terminal.app
+```
+
+`build/micro_terminal.app` is the runnable bundle. `scripts/build-app.sh` builds the
+release binary, writes the app bundle and icon, and ad-hoc signs it for local use.
+
+## Tests
+
+```sh
+swift test                                              # unit + integration
+MICROTERM_ACCEPTANCE=1 swift test --filter AcceptanceTests   # real GUI app
+./scripts/memtest.sh                                    # CI memory gate
+```
+
+The acceptance suite launches the real app and opens windows; it needs a logged-in macOS
+GUI session. The memory gate measures the process footprint with `/usr/bin/footprint`.
+
+## Usage
+
+- **Cmd-N** opens a window in the working directory reported by OSC 7, else home.
+- **Cmd-F** searches all scrollback; Return jumps to the next match.
+- **Cmd-C / Cmd-V** copy and paste; paste is bracketed when the program enables it.
+- **Drag** selects text; **double-click** selects the word; **triple-click** selects the
+  line. With a program that enables xterm mouse reporting, hold **Option** while dragging
+  to select text, and **Cmd-A** selects the whole buffer.
+- **Option-Cmd-M** shows the debug readout: footprint, scrollback bytes, glyph cache,
+  and last trim reason.
+- **Cmd-comma** opens Settings.
+
+## Memory
+
+The reference window is 900×600 points with 10,000 lines of scrollback. The budgets are
+44 MB for the first window, 20 MB for each extra window, and 10 MB incremental for a
+hidden window. Trimming runs when a window is hidden for 10 s, when the app is inactive
+for 60 s, when a visible window has been idle for 120 s, and on memory-pressure events.
+Scrollback stays in RAM in 64 KB blocks allocated with `mmap` and released with
+`madvise`; it is never written to disk.
+
+## Architecture
+
+| Target | Role |
+| --- | --- |
+| `TermCore` | PTY session, xterm parser/grid, compressed scrollback, trim policy, config |
+| `TermUI` | CoreText renderer, settings window |
+| `MicroTerminal` | AppKit app, windows, menus, clipboard, find, trimming wiring |
+| `TermCoreTests` / `AcceptanceTests` | Unit/integration and real-app acceptance tests |
+
+No third-party runtime dependencies. The TDD artifact in `tdd/` maps every requirement
+to a falsifiable scenario and its test.
+
+## Contributing
+
+Read [CONTRIBUTING.md](CONTRIBUTING.md). Small, focused pull requests are welcome. Use
+`git commit -s` to certify the Developer Certificate of Origin. The project is a macOS
+desktop app; keep changes within the existing feature set (no tabs, split panes, inline
+images, plugins, or scripting API).
+
+## Security and support
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md). Support
+boundaries are in [SUPPORT.md](SUPPORT.md).
+
+## License
+
+MIT — see [LICENSE](LICENSE).

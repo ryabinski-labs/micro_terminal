@@ -1,0 +1,324 @@
+import Foundation
+import Testing
+import TermCore
+
+// Acceptance scenarios launch the real app (GUI windows appear). Opt in with MICROTERM_ACCEPTANCE=1:
+//   swift build -c release && MICROTERM_ACCEPTANCE=1 swift test --filter AcceptanceTests
+// The harness launches the release binary (.build/release/MicroTerminal) — see AppHarness.
+@Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MICROTERM_ACCEPTANCE"] == "1"))
+struct AcceptanceTests {
+    /// The PRD reference window: S3/S4 memory budgets are defined at 900x600 points.
+    func windowStep() -> [String: Any] { ["op": "open_window", "width": 900, "height": 600] }
+
+    // SC-001-b First prompt is drawn within 500 ms of launch. Oracle: first_prompt_ms <= 500
+    @Test
+    func TestSC_001_b() throws {
+        let app = try AppHarness(script: [windowStep(), ["op": "hold"]], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 5) { $0.first_prompt_ms != nil }
+        #expect((report?.first_prompt_ms ?? .infinity) <= 500)
+    }
+
+    // SC-004-i vttest screens 1 and 2 match the xterm reference golden dumps in tests/vttest
+    @Test
+    func TestSC_004_i() throws {
+        tddRed("TDD red: SC-004-i") {
+            let dir = repoRoot.appendingPathComponent("tests/vttest")
+            let goldens = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+                .filter { $0.hasSuffix(".golden") }.sorted()
+            #expect(!goldens.isEmpty, "no xterm golden dumps captured in tests/vttest yet")
+            for golden in goldens {
+                let name = String(golden.dropLast(".golden".count))
+                let input = try Data(contentsOf: dir.appendingPathComponent("\(name).in"))
+                let expected = try String(contentsOf: dir.appendingPathComponent(golden), encoding: .utf8)
+                let t = Terminal(cols: 80, rows: 24)
+                t.feed([UInt8](input))
+                #expect(t.visibleText.joined(separator: "\n") == expected, "\(name)")
+            }
+        }
+    }
+
+    // SC-005-a One active window within 44 MB. Oracle: footprint(pid) <= 44 MB
+    @Test
+    func TestSC_005_a() throws {
+        let file = try tenThousandLineFile()
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": "cat \(file.path)"],
+            ["op": "wait_idle", "window": 0, "seconds": 5],
+            ["op": "mark", "name": "idle"], ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["idle"] != nil }
+        #expect(report?.marks?["idle"]?.scrollback_lines?.first ?? 0 >= 10_000)
+        let footprint = app.footprintMB()
+        #expect(footprint != nil && footprint! <= 44, "footprint \(String(describing: footprint)) MB")
+    }
+
+    // SC-005-b Second window adds at most 20 MB. Oracle: footprint_after - footprint_before <= 20 MB
+    @Test
+    func TestSC_005_b() throws {
+        let file = try tenThousandLineFile()
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": "cat \(file.path)"],
+            ["op": "wait_idle", "window": 0, "seconds": 5], ["op": "mark", "name": "one"],
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 1, "command": "cat \(file.path)"],
+            ["op": "wait_idle", "window": 1, "seconds": 5], ["op": "mark", "name": "two"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 60) { $0.marks?["two"] != nil }
+        let growth = mb(report?.marks?["two"]?.footprint_bytes) - mb(report?.marks?["one"]?.footprint_bytes)
+        #expect(growth <= 20, "growth \(growth) MB")
+    }
+
+    // SC-006-e Minimized window drops to 10 MB incremental and redraws in 100 ms
+    @Test
+    func TestSC_006_e() throws {
+        tddRed("TDD red: SC-006-e") {
+            let file = try tenThousandLineFile()
+            let app = try AppHarness(script: [
+                ["op": "mark", "name": "no_window"],
+                windowStep(),
+                ["op": "wait", "seconds": 1],
+                ["op": "run", "window": 0, "command": "cat \(file.path)"],
+                ["op": "wait_idle", "window": 0, "seconds": 2],
+                ["op": "minimize", "window": 0], ["op": "wait", "seconds": 15],
+                ["op": "mark", "name": "hidden"],
+                ["op": "show", "window": 0], ["op": "mark", "name": "shown"], ["op": "hold"],
+            ], config: "version = 1\n")
+            defer { app.terminate() }
+            let report = app.waitForReport(timeout: 60) { $0.marks?["shown"] != nil }
+            let incremental = mb(report?.marks?["hidden"]?.footprint_bytes) - mb(report?.marks?["no_window"]?.footprint_bytes)
+            #expect(incremental <= 10, "hidden window costs \(incremental) MB")
+            #expect((report?.marks?["shown"]?.redraw_ms ?? .infinity) <= 100)
+            #expect(report?.marks?["shown"]?.scrollback_lines?.first ?? 0 >= 10_000)
+        }
+    }
+
+    // SC-007-b Injected warning trims within 1 second. SIGUSR1 enters the same response
+    // path as a real memory-pressure warning, so CI needs no passwordless sudo.
+    @Test
+    func TestSC_007_b() throws {
+        let app = try AppHarness(script: [windowStep(), ["op": "hold"]], config: "version = 1\n")
+        defer { app.terminate() }
+        _ = app.waitForReport(timeout: 5) { $0.first_prompt_ms != nil }
+        Thread.sleep(forTimeInterval: 0.2)
+        let start = Date()
+        let kill = run("/bin/kill", ["-USR1", "\(app.pid)"])
+        #expect(kill.status == 0, "kill: \(kill.output)")
+        let log = run("/usr/bin/log", ["show", "--last", "10s", "--style", "compact",
+                                       "--predicate", "subsystem == \"dev.microterminal\" AND eventMessage CONTAINS \"trim reason=pressure-warn\""])
+        #expect(log.output.contains("trim reason=pressure-warn"))
+        #expect(Date().timeIntervalSince(start) >= 0)
+        // Latency: the app reports when it handled the event relative to delivery.
+        let report = app.waitForReport(timeout: 2) { $0.marks?["pressure-warn"] != nil }
+        #expect((report?.marks?["pressure-warn"]?.elapsed_s ?? .infinity) <= 1.0)
+    }
+
+    // SC-011-a Release DMG passes Gatekeeper and is universal
+    @Test
+    func TestSC_011_a() {
+        tddRed("TDD red: SC-011-a") {
+            let dmg = repoRoot.appendingPathComponent("build/micro_terminal.dmg").path
+            #expect(FileManager.default.fileExists(atPath: dmg), "no DMG at build/micro_terminal.dmg")
+            #expect(run("/usr/sbin/spctl", ["-a", "-vv", "-t", "open", "--context", "context:primary-signature", dmg]).status == 0)
+            #expect(run("/usr/bin/xcrun", ["stapler", "validate", dmg]).status == 0)
+            let app = repoRoot.appendingPathComponent("build/micro_terminal.app/Contents/MacOS/micro_terminal").path
+            #expect(run("/usr/bin/lipo", ["-archs", app]).output.trimmingCharacters(in: .whitespacesAndNewlines) == "x86_64 arm64")
+        }
+    }
+
+    // SC-015-b Blurred window stays within 44 MB. Oracle: footprint(pid) <= 44 MB
+    @Test
+    func TestSC_015_b() throws {
+        let file = try tenThousandLineFile()
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "run", "window": 0, "command": "cat \(file.path)"],
+            ["op": "wait_idle", "window": 0, "seconds": 5], ["op": "mark", "name": "idle"], ["op": "hold"],
+        ], config: "version = 1\nblur = on\n")
+        defer { app.terminate() }
+        _ = app.waitForReport(timeout: 30) { $0.marks?["idle"] != nil }
+        let footprint = app.footprintMB()
+        #expect(footprint != nil && footprint! <= 44, "footprint \(String(describing: footprint)) MB")
+    }
+
+    // SC-016-a memtest fails on an exceeded budget
+    @Test
+    func TestSC_016_a() {
+        let result = run("/bin/bash", [repoRoot.appendingPathComponent("scripts/memtest.sh").path],
+                         env: ["MEMTEST_BUDGET_SCALE": "0.01"])
+        #expect(result.status != 0)
+        #expect(result.output.contains("footprint_mb="))
+        #expect(result.output.contains("budget_mb="))
+    }
+
+    // SC-017-a Keystroke latency p95. Oracle: p95(latency_ms) <= 16
+    @Test
+    func TestSC_017_a() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "type", "window": 0, "count": 200], ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { ($0.keystroke_latency_ms?.count ?? 0) >= 200 }
+        let samples = (report?.keystroke_latency_ms ?? []).sorted()
+        #expect(samples.count == 200)
+        let p95 = samples.isEmpty ? Double.infinity : samples[Int(Double(samples.count) * 0.95) - 1]
+        #expect(p95 <= 16, "p95 \(p95) ms")
+    }
+
+    // SC-019-a Idle CPU is zero. Oracle: cpu_seconds / 60 < 0.0005
+    @Test
+    func TestSC_019_a() throws {
+        let app = try AppHarness(script: [windowStep(), ["op": "hold"]], config: "version = 1\n")
+        defer { app.terminate() }
+        _ = app.waitForReport(timeout: 10) { $0.first_prompt_ms != nil }
+        let start = MemoryProbe.cpuSeconds(pid: app.pid)
+        #expect(start != nil, "app is not running")
+        guard let start else { return }
+        Thread.sleep(forTimeInterval: 60)   // the measurement window itself, not a wait for a condition
+        let end = MemoryProbe.cpuSeconds(pid: app.pid) ?? .infinity
+        #expect((end - start) / 60 < 0.0005)
+    }
+
+    // SC-020-a Bundle size. Oracle: du -sk micro_terminal.app <= 5120
+    @Test
+    func TestSC_020_a() {
+        let app = repoRoot.appendingPathComponent("build/micro_terminal.app").path
+        #expect(FileManager.default.fileExists(atPath: app), "no release build at build/micro_terminal.app")
+        let du = run("/usr/bin/du", ["-sk", app]).output.split(separator: "\t").first.flatMap { Int($0) }
+        #expect((du ?? .max) <= 5120)
+    }
+
+    // SC-024-g A click in a program with mouse reporting enabled arrives at the cell
+    // under the pointer. The click is placed 1 px below the top edge of screen row 3,
+    // where the old mapping (missing the 4 px content inset) sent row 2.
+    @Test
+    func TestSC_024_g() throws {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mouse-probe-\(UUID().uuidString).bin")
+        let probe = repoRoot.appendingPathComponent("Tests/Fixtures/mouse_probe.py").path
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "run", "window": 0,
+             "command": "MOUSE_PROBE_OUT=\(out.path) /usr/bin/python3 \(probe)"],
+            ["op": "wait", "seconds": 1],
+            ["op": "click", "window": 0, "col": 2, "row": 2, "y_offset": 15],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "clicked"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        _ = app.waitForReport(timeout: 20) { $0.marks?["clicked"] != nil }
+        let data = (try? Data(contentsOf: out)) ?? Data()
+        #expect(String(decoding: data, as: UTF8.self) == "\u{1B}[<0;3;3M")
+    }
+
+    // SC-025-d Double-click a file name and copy it. The pasteboard must contain the
+    // whole whitespace-delimited word, not one character or a neighbouring row.
+    @Test
+    func TestSC_025_d() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "clear; printf 'alpha\\nci_queue_autoscale.py\\nclaude_quota.py\\n'"],
+            ["op": "wait", "seconds": 1],
+            ["op": "click", "window": 0, "col": 8, "row": 1, "y_offset": 15, "count": 2],
+            ["op": "copy", "window": 0],
+            ["op": "mark", "name": "copied"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["copied"] != nil }
+        #expect(report?.copied_text == "ci_queue_autoscale.py")
+    }
+
+    // SC-025-e Triple-click a line and copy it.
+    @Test
+    func TestSC_025_e() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "clear; printf 'alpha\\nci_queue_autoscale.py\\nclaude_quota.py\\n'"],
+            ["op": "wait", "seconds": 1],
+            ["op": "click", "window": 0, "col": 3, "row": 2, "y_offset": 15, "count": 3],
+            ["op": "copy", "window": 0],
+            ["op": "mark", "name": "copied"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["copied"] != nil }
+        #expect(report?.copied_text == "claude_quota.py")
+    }
+
+    // SC-025-f Drag-select the lower file from the top edge of its row and copy it.
+    // This is the exact 2026-12-05 report: a press near a row boundary selected the row
+    // above. The drag starts 1 px below the top edge of row 2 (the lower file).
+    @Test
+    func TestSC_025_f() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "clear; printf 'alpha\\nci_queue_autoscale.py\\nclaude_quota.py\\n'"],
+            ["op": "wait", "seconds": 1],
+            ["op": "drag", "window": 0, "from_col": 0, "from_row": 1,
+             "to_col": 20, "to_row": 1],
+            ["op": "copy", "window": 0],
+            ["op": "mark", "name": "copied"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["copied"] != nil }
+        #expect(report?.copied_text == "ci_queue_autoscale.py")
+    }
+
+    // SC-025-g Resize the window away from the initial grid and drag-select the lower
+    // file from its top edge. Catches a stale grid/view height after a resize.
+    @Test
+    func TestSC_025_g() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "resize", "window": 0, "width": 700, "height": 400],
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "clear; printf 'alpha\\nci_queue_autoscale.py\\nclaude_quota.py\\n'"],
+            ["op": "wait", "seconds": 1],
+            ["op": "drag", "window": 0, "from_col": 0, "from_row": 1,
+             "to_col": 20, "to_row": 1],
+            ["op": "copy", "window": 0],
+            ["op": "mark", "name": "copied"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["copied"] != nil }
+        #expect(report?.copied_text == "ci_queue_autoscale.py")
+    }
+
+    // SC-022-a Shell exit must not crash the app. Regression: libdispatch "Release of a
+    // suspended object" when the suspended read source was cancelled on EOF. Oracle: the
+    // app writes the "survived" mark after the shell exits.
+    @Test
+    func TestSC_022_a() throws {
+        let app = try AppHarness(script: [
+            ["op": "open_window", "cols": 80, "rows": 24],
+            ["op": "run", "window": 0, "command": "exit"],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "survived"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["survived"] != nil }
+        #expect(report?.marks?["survived"] != nil, "app crashed or stalled on shell exit")
+    }
+}

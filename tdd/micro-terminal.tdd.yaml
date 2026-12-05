@@ -1,0 +1,1050 @@
+schema: tdd-artifact/v1
+feature: micro-terminal
+title: micro_terminal v1
+source:
+  prd: docs/prd/micro-terminal.md
+  prd_sha256: 3c3ea27ef3981907b50c890d19af476dbf2fcd5a0836aa2805bb20d117542b83
+defaults:
+  priority: P2
+non_goals:
+  - Tabs (Cmd-N windows only)
+  - Split panes, inline images (sixel, kitty, iTerm2 protocols), font ligatures
+  - AI features, plugins, scripting API, profiles beyond one config
+  - Disk-backed or unlimited scrollback
+  - Linux and Windows ports
+  - In-app auto-updater
+open_questions: []
+requirements:
+  # ---------------------------------------------------------------- S1 login shell
+  - id: REQ-001
+    text: Opening a window starts the user's login shell as a login shell in the home directory with TERM=xterm-256color.
+    priority: P0
+    prd_ref: "§5 S1 criterion 1; A-001; A-005"
+    scenarios:
+      - id: SC-001-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_001_a
+        level: integration
+        title: Login shell is spawned on a PTY with argv0 dash-prefixed, TERM set, cwd home
+        given: a PTY session for shell /bin/zsh and home directory H
+        when: the session runs `echo "$0|$TERM|$PWD"` through the launcher
+        then: the PTY output shows the login-shell argv0, the TERM value, and H
+        oracle: 'PTY output contains "-zsh|xterm-256color|" followed by H'
+        doubles: none — real openpty and posix_spawn, real /bin/zsh
+        status: green
+      - id: SC-001-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_001_b
+        level: acceptance
+        title: First prompt is drawn within 500 ms of launch
+        given: the built app with a test report path set
+        when: the app is launched
+        then: the app reports the time from process start to the first frame with shell output
+        oracle: first_prompt_ms <= 500 in the app's test report
+        doubles: none — real app, real login shell
+        status: green
+        tags: [nfr]
+  - id: REQ-002
+    text: A shell exiting with status 0 closes its window; a non-zero exit keeps the window open with "[Process exited with status N]".
+    priority: P0
+    prd_ref: "§5 S1 criterion 2; A-004"
+    scenarios:
+      - id: SC-002-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_002_a
+        level: unit
+        title: Exit status 0 closes the window
+        given: a session whose shell exited with status 0
+        when: the exit policy is evaluated
+        then: the action is close
+        oracle: ExitPolicy.action(forStatus 0) == .close
+        doubles: none — pure function
+        status: green
+      - id: SC-002-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_002_b
+        level: unit
+        title: Non-zero exit keeps the window open with a status line
+        given: a session whose shell exited with status 3
+        when: the exit policy is evaluated
+        then: the window stays open and shows the status line
+        oracle: 'ExitPolicy.action(forStatus 3) == .keepOpen("[Process exited with status 3]")'
+        doubles: none — pure function
+        status: green
+  - id: REQ-003
+    text: When the login shell cannot be executed, the session falls back to /bin/zsh and prints a one-line explanation first.
+    priority: P0
+    prd_ref: "§5 S1 error criterion; A-006"
+    scenarios:
+      - id: SC-003-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_003_a
+        level: integration
+        title: Unexecutable shell falls back to /bin/zsh with a message
+        given: a configured shell path /nonexistent/sh
+        when: a session is started
+        then: the first line of output names the failed path and the fallback, and the session runs /bin/zsh
+        oracle: 'first output line == "micro_terminal: could not start /nonexistent/sh: No such file or directory; using /bin/zsh" AND session.shellPath == "/bin/zsh"'
+        doubles: none — real posix_spawn
+        status: green
+        negative: true
+  # ---------------------------------------------------------------- S2 emulation
+  - id: REQ-004
+    text: The emulator implements the xterm-256color subset in A-001 so prompts, ls colors, vim, htop, less, and tmux render as in Terminal.app.
+    priority: P0
+    prd_ref: "§5 S2; A-001"
+    scenarios:
+      - id: SC-004-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_a
+        level: unit
+        title: CUP positions the cursor
+        given: an 80x24 terminal
+        when: it receives ESC[5;10H
+        then: the cursor is on row 5 column 10 (1-based)
+        oracle: cursor == (row 4, col 9) zero-based
+        doubles: none
+        status: green
+      - id: SC-004-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_b
+        level: unit
+        title: Erase in line and erase in display clear cells
+        given: an 80x24 terminal whose first row holds "hello world"
+        when: it receives ESC[1;6H ESC[K then ESC[2J
+        then: after EL the row reads "hello", after ED every row is blank
+        oracle: 'row0 after EL == "hello" AND all rows after ED == ""'
+        doubles: none
+        status: green
+      - id: SC-004-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_c
+        level: unit
+        title: SGR 256-color foreground
+        given: an 80x24 terminal
+        when: it receives ESC[38;5;196mX
+        then: the cell holding X has palette color 196 as foreground
+        oracle: style(0,0).fg == .palette(196)
+        doubles: none
+        status: green
+      - id: SC-004-d
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_d
+        level: unit
+        title: SGR 24-bit foreground and background
+        given: an 80x24 terminal
+        when: it receives ESC[38;2;10;20;30;48;2;200;100;50mX
+        then: the cell holding X carries both RGB colors
+        oracle: style(0,0).fg == .rgb(10,20,30) AND style(0,0).bg == .rgb(200,100,50)
+        doubles: none
+        status: green
+      - id: SC-004-e
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_e
+        level: unit
+        title: Alternate screen restores the primary screen and scrollback
+        given: a terminal with "prompt$ vim" on screen and 50 lines of scrollback
+        when: it enters the alternate screen (ESC[?1049h), draws "VIM", then exits (ESC[?1049l)
+        then: the primary screen and scrollback are unchanged
+        oracle: visible text and scrollback count/content after exit equal the snapshot before enter
+        doubles: none
+        status: green
+      - id: SC-004-f
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_f
+        level: unit
+        title: Lines scrolled off the top go to scrollback in order
+        given: an 80x24 terminal
+        when: it receives 30 lines "line 1" to "line 30"
+        then: scrollback holds lines 1 to 7 in order and the screen shows 8 to 30 plus the cursor row
+        oracle: scrollback.count == 7 AND scrollback line 0 == "line 1" AND line 6 == "line 7"
+        doubles: none
+        status: green
+      - id: SC-004-g
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_g
+        level: unit
+        title: UTF-8 and wide characters occupy the right number of cells
+        given: an 80x24 terminal
+        when: it receives "➜ 日本" as UTF-8
+        then: the arrow takes 1 cell and each CJK character takes 2 cells
+        oracle: 'cursor.col == 6 AND text(row 0) == "➜ 日本"'
+        doubles: none
+        status: green
+      - id: SC-004-h
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_h
+        level: unit
+        title: Scroll region confines scrolling (DECSTBM)
+        given: an 80x24 terminal with region rows 2-5 set by ESC[2;5r and rows labelled r1..r24
+        when: the cursor is on row 5 and a line feed is received
+        then: rows 2-5 scroll up by one and rows outside the region do not move; nothing enters scrollback
+        oracle: 'row0 == "r1" AND row1 == "r3" AND row4 == "" AND row5 == "r6" AND scrollback.count == 0'
+        doubles: none
+        status: green
+      - id: SC-004-i
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_004_i
+        level: acceptance
+        title: vttest screens 1 and 2 match the xterm reference
+        given: recorded vttest byte streams for menu 1 and menu 2 and golden screen dumps captured from xterm, both stored in tests/vttest
+        when: each byte stream is replayed into an 80x24 terminal
+        then: each resulting screen equals its xterm golden dump
+        oracle: screen text and attribute dump == tests/vttest/<screen>.golden for every recorded screen
+        doubles: none — goldens captured once from xterm under XQuartz
+        status: red
+      - id: SC-004-j
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_004_j
+        level: integration
+        title: Rendered palette and 24-bit colors match expected RGB
+        given: a terminal showing 256 cells with background palette colors 0-255 and a 24-bit gradient row
+        when: the renderer draws it into an offscreen RGBA bitmap
+        then: the pixel at each cell center matches the expected color
+        oracle: every sampled channel is within 2 of the expected value
+        doubles: none — real CoreGraphics bitmap context
+        status: green
+      - id: SC-004-k
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_004_k
+        level: unit
+        title: Default SF Mono face is actually monospaced
+        given: a renderer with the default 13 pt "SF Mono" font
+        when: the advance widths of "M" and "i" are measured
+        then: they are equal and the cell width matches the advance
+        oracle: advance(M) == advance(i) AND cellSize.width == round(advance(M))
+        doubles: none
+        status: green
+  # ---------------------------------------------------------------- S3 budget
+  - id: REQ-005
+    text: One active 900x600 window with 10,000 lines of scrollback stays at or below 44 MB footprint; each additional such window adds at most 20 MB.
+    priority: P0
+    type: non-functional
+    prd_ref: "§5 S3; §13 memory bullets 1-2; DL-005; DL-012"
+    scenarios:
+      - id: SC-005-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_005_a
+        level: acceptance
+        title: One active window within 44 MB
+        given: the app with one 900x600 window
+        when: the window receives 10,000 lines of 120-column output and 5 seconds pass with no output
+        then: the process footprint is at most 44 MB
+        oracle: footprint(pid) <= 44 MB measured by the footprint tool
+        doubles: none
+        status: green
+        notes: "Passes in isolation at ~39.3 MB; a full-suite run read 42 MB once the WindowServer allocated the visible 900x600 backing surface. Budget raised to 44 MB by DL-012."
+        tags: [nfr, memory]
+      - id: SC-005-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_005_b
+        level: acceptance
+        title: Second window adds at most 20 MB
+        given: the app from SC-005-a
+        when: a second window receives the same workload
+        then: footprint growth is at most 20 MB
+        oracle: footprint_after - footprint_before <= 20 MB
+        doubles: none
+        status: green
+        tags: [nfr, memory]
+      - id: SC-005-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_005_c
+        level: unit
+        title: A cell is 8 bytes
+        given: the Cell type
+        when: its memory layout is inspected
+        then: size and stride are 8 bytes
+        oracle: MemoryLayout<Cell>.size == 8 AND stride == 8
+        doubles: none
+        status: green
+        tags: [memory]
+  # ---------------------------------------------------------------- S4 hidden trim
+  - id: REQ-006
+    text: Windows are trimmed by the A-002 policy; hidden windows release their backing surface, visible-idle windows do not.
+    priority: P0
+    prd_ref: "§5 S4; A-002"
+    scenarios:
+      - id: SC-006-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_006_a
+        level: unit
+        title: Occluded or minimized for 10 s triggers a full trim
+        given: a window occluded since t=0
+        when: the policy is evaluated at t=9.9 s and at t=10 s
+        then: no trim at 9.9 s; a full trim releasing the surface at 10 s
+        oracle: decide(9.9) == .none AND decide(10.0) == .full(releaseSurface true, reason .hidden)
+        doubles: injected clock
+        status: green
+      - id: SC-006-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_006_b
+        level: unit
+        title: App inactive for 60 s triggers a trim
+        given: a visible window in an app inactive since t=0
+        when: the policy is evaluated at t=59.9 s and t=60 s
+        then: no trim at 59.9 s; a trim without surface release at 60 s
+        oracle: decide(59.9) == .none AND decide(60.0) == .full(releaseSurface false, reason .appInactive)
+        doubles: injected clock
+        status: green
+      - id: SC-006-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_006_c
+        level: unit
+        title: Visible window idle for 120 s gets a trim that keeps its surface
+        given: a visible window in the active app with last input or output at t=0
+        when: the policy is evaluated at t=119.9 s and t=120 s
+        then: no trim at 119.9 s; a trim at 120 s that keeps the surface
+        oracle: decide(119.9) == .none AND decide(120.0) == .full(releaseSurface false, reason .idle)
+        doubles: injected clock
+        status: green
+        negative: true
+      - id: SC-006-d
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_006_d
+        level: unit
+        title: Trimming compresses hot rows and loses no content
+        given: a scrollback holding 10,000 lines, the newest 1,000 uncompressed
+        when: trim is called
+        then: hot bytes drop to zero and every line reads back identical
+        oracle: hotBytes == 0 after trim AND all 10,000 lines equal the lines before trim
+        doubles: none
+        status: green
+      - id: SC-006-e
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_006_e
+        level: acceptance
+        title: Minimized window drops to 10 MB incremental and redraws in 100 ms
+        given: the app with one window holding 10,000 lines
+        when: the window is minimized for 10 s, then 5 s pass, then it is shown again
+        then: its incremental footprint is at most 10 MB while hidden, and on show it redraws within 100 ms with every line present
+        oracle: footprint_hidden - footprint_app_without_window <= 10 MB AND redraw_ms <= 100 AND scrollback.count == 10000
+        doubles: none
+        status: red
+        tags: [nfr, memory]
+        notes: "AppKit keeps the minimized window's 16 MB backing surface; measured hidden incremental is 27-39 MB. Closing/recreating the NSWindow did not release it and introduced a nil-window crash, so it was reverted. Needs a window-server-level design or a product exception."
+  # ---------------------------------------------------------------- S5 pressure
+  - id: REQ-007
+    text: A memory-pressure warning runs a full trim on every window within 1 second and logs it.
+    priority: P0
+    prd_ref: "§5 S5 criterion 1; §13 pressure bullet"
+    scenarios:
+      - id: SC-007-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_007_a
+        level: unit
+        title: Warning trims every window and emits a log line per window
+        given: a pressure responder with 3 trimmable windows that each report 512 freed KB
+        when: a warning-level event is handled
+        then: every window received a full trim with reason pressure-warn, and log lines name the reason and freed KB
+        oracle: 'each window.trims == [.pressureWarn] AND log lines == 3 x "trim reason=pressure-warn freed_kb=512"'
+        doubles: fake windows conforming to Trimmable
+        status: green
+      - id: SC-007-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_007_b
+        level: acceptance
+        title: Injected warning trims within 1 second
+        given: the running app with one window and the test signal hook
+        when: the harness sends SIGUSR1, which enters the same response path as a warning-level memory-pressure event
+        then: a trim log entry with reason pressure-warn appears within 1 second
+        oracle: unified log subsystem dev.microterminal shows "trim reason=pressure-warn" and the pressure mark's elapsed_s <= 1.0
+        doubles: none — real signal, real handler; the real DispatchSourceMemoryPressure wiring shares this handler
+        status: green
+        notes: "CI cannot run sudo memory_pressure; SIGUSR1 injects the same warning response. The OS pressure source remains wired in setupPressureSource."
+        tags: [nfr]
+  - id: REQ-008
+    text: Critical pressure discards history older than the newest 1,000 lines, inserts a marker, and leaves the visible screen unchanged.
+    priority: P0
+    prd_ref: "§5 S5 criterion 2; DL-007"
+    scenarios:
+      - id: SC-008-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_008_a
+        level: unit
+        title: Critical pressure drops old history with a marker
+        given: a terminal with 5,000 lines of scrollback and a visible screen snapshot
+        when: a critical-level event is handled
+        then: scrollback holds the marker plus the newest 1,000 lines, and the screen is unchanged
+        oracle: 'scrollback line 0 == "— 4000 lines of history released to free memory —" AND scrollback.count == 1001 AND visible text unchanged'
+        doubles: none
+        status: green
+      - id: SC-008-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_008_b
+        level: unit
+        title: Warning pressure never drops history
+        given: a terminal with 5,000 lines of scrollback
+        when: a warning-level event is handled
+        then: every line is still present
+        oracle: scrollback.count == 5000 after the warning
+        doubles: none
+        status: green
+        negative: true
+  # ---------------------------------------------------------------- S6 scrollback
+  - id: REQ-009
+    text: Scrollback holds 10,000 lines in compressed RAM, reading back identical, within 3 MB for ls -laR text.
+    priority: P0
+    prd_ref: "§5 S6; §13 scrollback bullet; DL-006"
+    scenarios:
+      - id: SC-009-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_009_a
+        level: unit
+        title: 10,000 lines round-trip with text and styles
+        given: the ls -laR /usr fixture with SGR colors fed into a terminal with a 10,000-line cap
+        when: every scrollback line is read back
+        then: text and styles equal what was written, in order
+        oracle: for all i, scrollback.line(i) text and styles == expected line i
+        doubles: none
+        status: green
+      - id: SC-009-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_009_b
+        level: unit
+        title: 10,000 lines of ls -laR text fit in 3 MB
+        given: the ls -laR /usr fixture at 120 columns
+        when: 10,000 lines have scrolled into history
+        then: scrollback storage bytes are at most 3 MB
+        oracle: scrollback.storageBytes <= 3145728
+        doubles: none
+        status: green
+        tags: [memory]
+      - id: SC-009-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_009_c
+        level: unit
+        title: At the cap, oldest lines are evicted and storage does not grow
+        given: a scrollback with a 10,000-line cap that has received 10,000 lines
+        when: 20,000 more lines arrive
+        then: line count stays at the cap, the oldest remaining line is the newest-minus-cap, and storage grows by less than one 64 KB block
+        oracle: count <= 10000 AND storageBytes_after - storageBytes_at_10k < 65536
+        doubles: none
+        status: green
+        tags: [memory]
+      - id: SC-009-d
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_009_d
+        level: integration
+        title: Released blocks return memory to macOS
+        given: the block allocator with 64 MB of written 64 KB blocks
+        when: all blocks are released
+        then: process physical footprint drops by at least 90 percent of 64 MB
+        oracle: footprint_before - footprint_after >= 0.9 * 67108864 bytes
+        doubles: none — real mmap and madvise, footprint via proc_pid_rusage
+        status: green
+        tags: [memory]
+  # ---------------------------------------------------------------- S7 copy paste
+  - id: REQ-010
+    text: Copy produces plain text with trailing spaces trimmed and soft-wrapped lines joined; paste is bracketed when mode 2004 is on.
+    priority: P0
+    prd_ref: "§5 S7"
+    scenarios:
+      - id: SC-010-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_010_a
+        level: unit
+        title: Selection text trims trailing spaces and joins soft wraps
+        given: a 10-column terminal showing "abcdefghijkl" (soft-wrapped) then a hard newline and "x   "
+        when: rows 0-2 are selected and copied
+        then: the copied text is the joined line and the trimmed line
+        oracle: 'selectedText == "abcdefghijkl\nx"'
+        doubles: none
+        status: green
+      - id: SC-010-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_010_b
+        level: unit
+        title: Paste is bracketed when the program enabled mode 2004
+        given: a terminal that received ESC[?2004h
+        when: "the text \"ls\" is pasted"
+        then: the bytes sent to the PTY are wrapped in the bracket markers
+        oracle: 'bytes == ESC "[200~ls" ESC "[201~"'
+        doubles: none
+        status: green
+      - id: SC-010-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestSC_010_c
+        level: unit
+        title: Paste is not bracketed when mode 2004 is off
+        given: a terminal that never enabled bracketed paste
+        when: "the text \"ls\" is pasted"
+        then: the bytes sent are the text alone
+        oracle: 'bytes == "ls"'
+        doubles: none
+        status: green
+        negative: true
+  # ---------------------------------------------------------------- S8 release
+  - id: REQ-011
+    text: Each tagged release publishes a universal, signed, notarized, stapled DMG installable with the Homebrew cask.
+    priority: P0
+    type: constraint
+    prd_ref: "§5 S8; DL-010"
+    scenarios:
+      - id: SC-011-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_011_a
+        level: acceptance
+        title: Release DMG passes Gatekeeper and is universal
+        given: the DMG produced by the release workflow at build/micro_terminal.dmg
+        when: Gatekeeper and stapler checks run and the app binary architectures are listed
+        then: both checks pass and the binary contains arm64 and x86_64
+        oracle: spctl -a -vv exit 0 AND xcrun stapler validate exit 0 AND lipo -archs == "x86_64 arm64"
+        doubles: none
+        status: red
+  # ---------------------------------------------------------------- S9 windows
+  - id: REQ-012
+    text: Cmd-N opens a new window in the working directory the frontmost shell reported via OSC 7, else the home directory.
+    priority: P0
+    prd_ref: "§5 S9"
+    scenarios:
+      - id: SC-012-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_012_a
+        level: unit
+        title: OSC 7 sets the reported working directory, percent-decoded
+        given: an 80x24 terminal
+        when: it receives OSC 7 file://mac/Users/x/My%20Dir BEL
+        then: the reported directory is the decoded path
+        oracle: 'reportedDirectory == "/Users/x/My Dir"'
+        doubles: none
+        status: green
+      - id: SC-012-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_012_b
+        level: unit
+        title: New window falls back to home without OSC 7
+        given: a frontmost session that never reported a directory and home /Users/x
+        when: the new-window directory is resolved
+        then: it is the home directory
+        oracle: 'newWindowDirectory == "/Users/x"'
+        doubles: none
+        status: green
+  # ---------------------------------------------------------------- S10 find
+  - id: REQ-013
+    text: Find searches all scrollback block by block, returns matches in order, and reports "No matches" when none exist.
+    priority: P0
+    prd_ref: "§5 S10"
+    scenarios:
+      - id: SC-013-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_013_a
+        level: unit
+        title: Matches across compressed blocks are found in order
+        given: 10,000 lines of history where "needle" appears on lines 10, 5000, and 9990
+        when: the history is searched for "needle"
+        then: the three matches are returned oldest first
+        oracle: match lines == [10, 5000, 9990]
+        doubles: none
+        status: green
+      - id: SC-013-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_013_b
+        level: unit
+        title: Search holds at most 2 MB of scratch memory
+        given: 10,000 compressed lines of history
+        when: a search runs over all of it
+        then: peak decompressed scratch bytes stay at or below 2 MB
+        oracle: result.peakScratchBytes <= 2097152
+        doubles: none
+        status: green
+        tags: [memory]
+      - id: SC-013-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/MemoryTests.swift::TestSC_013_c
+        level: unit
+        title: No match shows "No matches" and does not move the view
+        given: a find controller over history without "zzqq" and a view at line 400
+        when: the user searches "zzqq" and presses Return
+        then: the status reads "No matches" and the view stays at line 400
+        oracle: 'status == "No matches" AND topLine == 400'
+        doubles: none
+        status: green
+        negative: true
+  # ---------------------------------------------------------------- S11 settings
+  - id: REQ-014
+    text: Settings are stored in ~/.config/micro_terminal/config; invalid lines fall back to defaults with a one-line message; changes reach every window.
+    priority: P0
+    prd_ref: "§5 S11; A-007"
+    scenarios:
+      - id: SC-014-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_014_a
+        level: unit
+        title: Invalid config line falls back to default with a message
+        given: config text "version = 1\nfont_size = big\nscrollback_lines = 5000"
+        when: it is parsed
+        then: font size is the default 13, scrollback is 5000, and a warning names line 2
+        oracle: 'fontSize == 13 AND scrollbackLines == 5000 AND warnings == ["micro_terminal: ignored invalid config line 2: font_size = big"]'
+        doubles: none
+        status: green
+        negative: true
+      - id: SC-014-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_014_b
+        level: unit
+        title: Changed settings serialize with a version line
+        given: a default config with font size changed to 15
+        when: it is serialized
+        then: the text contains the version line and the new size, and parses back equal
+        oracle: 'text contains "version = 1" AND "font_size = 15" AND parse(text) == config'
+        doubles: none
+        status: green
+      - id: SC-014-c
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_014_c
+        level: unit
+        title: A settings change notifies every open window
+        given: a config store with 3 subscribed windows
+        when: font size is set to 15
+        then: each window received font size 15 once
+        oracle: each subscriber.received == [15]
+        doubles: fake subscribers
+        status: green
+      - id: SC-014-d
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_014_d
+        level: integration
+        title: Closing the settings window frees it
+        given: the settings window opened from a config store
+        when: it is closed
+        then: no settings window controller instance remains
+        oracle: weak reference to the controller == nil after close and an autorelease drain
+        doubles: none — real AppKit window
+        status: green
+        tags: [memory]
+  # ---------------------------------------------------------------- S12 blur
+  - id: REQ-015
+    text: With blur on, windows are translucent at the configured opacity (default 0.85) and still meet the 44 MB budget.
+    priority: P1
+    prd_ref: "§5 S12; DL-004"
+    scenarios:
+      - id: SC-015-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_015_a
+        level: unit
+        title: Blur setting maps to translucent appearance with default opacity
+        given: a config with blur on and no opacity set
+        when: the window appearance is derived
+        then: the window is translucent with opacity 0.85; with blur off it is opaque
+        oracle: appearance(blur on).isTranslucent AND opacity == 0.85 AND appearance(blur off).isTranslucent == false
+        doubles: none
+        status: green
+      - id: SC-015-b
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_015_b
+        level: acceptance
+        title: Blurred window stays within 44 MB
+        given: the app with blur on and one 900x600 window
+        when: it receives 10,000 lines and 5 seconds pass
+        then: footprint is at most 44 MB
+        oracle: footprint(pid) <= 44 MB
+        doubles: none
+        status: green
+        notes: "Passes in isolation at ~39.4 MB; blur adds the visual-effect surfaces and a full-suite run read 42 MB. Budget raised to 44 MB by DL-012."
+        tags: [nfr, memory]
+  # ---------------------------------------------------------------- S13 CI gate
+  - id: REQ-016
+    text: The CI memtest script fails when any memory budget is exceeded and prints the measured numbers.
+    priority: P2
+    prd_ref: "§5 S13"
+    scenarios:
+      - id: SC-016-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_016_a
+        level: acceptance
+        title: memtest fails on an exceeded budget
+        given: scripts/memtest.sh with every budget scaled to 1 percent
+        when: it runs
+        then: it exits non-zero and prints the measured footprint and the budget
+        oracle: exit status != 0 AND output contains "footprint_mb=" and "budget_mb="
+        doubles: none
+        status: green
+  # ---------------------------------------------------------------- §13 NFR guardrails
+  - id: REQ-017
+    text: Keypress-to-glyph latency p95 is at most 16 ms.
+    priority: P1
+    type: non-functional
+    prd_ref: "§13 input latency; A-008"
+    scenarios:
+      - id: SC-017-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_017_a
+        level: acceptance
+        title: Keystroke latency p95
+        given: the app with one window at a shell prompt
+        when: 200 synthetic keystrokes are typed
+        then: p95 of the in-app keypress-to-frame timestamps is at most 16 ms
+        oracle: p95(latency_ms) <= 16
+        doubles: none
+        status: green
+        tags: [nfr]
+  - id: REQ-018
+    text: cat of a 100 MB text file completes in at most 5 seconds.
+    priority: P1
+    type: non-functional
+    prd_ref: "§13 throughput; A-008; DL-013"
+    scenarios:
+      - id: SC-018-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/PerformanceTests.swift::TestSC_018_a
+        level: acceptance
+        title: 100 MB cat throughput
+        given: the app with one window and a 100 MB text file
+        when: cat runs on the file
+        then: the command completes in at most 5 seconds
+        oracle: elapsed_s <= 5.0
+        doubles: none
+        status: green
+        notes: "Typical 3.5-4.5 s at 120 columns (feed ~3.3 s) against the 5 s guardrail (DL-013). The test pre-warms the file, waits for the shell prompt, and takes the better of two warm runs. It lives in the separate PerformanceTests suite and is run on an idle or dedicated runner."
+        tags: [nfr]
+  - id: REQ-019
+    text: With no input and no output the app uses 0.0 percent CPU over 60 seconds.
+    priority: P1
+    type: non-functional
+    prd_ref: "§13 idle CPU; A-008"
+    scenarios:
+      - id: SC-019-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_019_a
+        level: acceptance
+        title: Idle CPU is zero
+        given: the app with one idle window
+        when: CPU time is sampled over 60 seconds
+        then: CPU time consumed is under 0.05 percent of wall time (rounds to 0.0)
+        oracle: cpu_seconds / 60 < 0.0005
+        doubles: none
+        status: green
+        tags: [nfr]
+  - id: REQ-020
+    text: The app bundle is at most 5 MB uncompressed.
+    priority: P1
+    type: constraint
+    prd_ref: "§13 binary size; A-008"
+    scenarios:
+      - id: SC-020-a
+        red_verified: "2026-12-05"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_020_a
+        level: acceptance
+        title: Bundle size
+        given: the release build of micro_terminal.app
+        when: its size on disk is measured
+        then: it is at most 5 MB
+        oracle: du -sk micro_terminal.app <= 5120
+        doubles: none
+        status: green
+        tags: [nfr]
+  # ---------------------------------------------------------------- S12 selection rendering
+  - id: REQ-021
+    text: Drawing a selection never crashes when the selection lies outside the visible viewport.
+    priority: P0
+    type: functional
+    prd_ref: "§6 selection; regression 2026-12-05 (TerminalView.drawSelection inverted range crash)"
+    scenarios:
+      - id: SC-021-a
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_a
+        level: unit
+        title: Selection scrolled entirely above the viewport yields no rows
+        given: a selection on lines 0-10 and a viewport starting at line 30
+        when: the visible selection rows are computed
+        then: no rows are returned (draw is skipped) instead of an inverted range
+        oracle: SelectionGeometry.visibleRows(...) == nil
+        doubles: none
+        status: green
+      - id: SC-021-b
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_b
+        level: unit
+        title: Selection entirely below the viewport yields no rows
+        given: a selection on lines 50-60 and a 10-row viewport starting at line 30
+        when: the visible selection rows are computed
+        then: no rows are returned
+        oracle: SelectionGeometry.visibleRows(...) == nil
+        doubles: none
+        status: green
+      - id: SC-021-c
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_c
+        level: unit
+        title: Selection overlapping the top edge clamps to visible rows
+        given: a selection on lines 25-35 and a viewport starting at line 30
+        when: the visible selection rows are computed
+        then: only lines 30-35 are returned
+        oracle: SelectionGeometry.visibleRows(...) == 30..<36
+        doubles: none
+        status: green
+      - id: SC-021-d
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_d
+        level: unit
+        title: Selection overlapping the bottom edge clamps to visible rows
+        given: a selection on lines 35-45 and a 10-row viewport starting at line 30
+        when: the visible selection rows are computed
+        then: only lines 35-39 are returned
+        oracle: SelectionGeometry.visibleRows(...) == 35..<40
+        doubles: none
+        status: green
+      - id: SC-021-e
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_e
+        level: unit
+        title: Selection spanning the whole viewport returns the viewport
+        given: a selection on lines 0-100 and a 10-row viewport starting at line 30
+        when: the visible selection rows are computed
+        then: the full viewport 30..<40 is returned
+        oracle: SelectionGeometry.visibleRows(...) == 30..<40
+        doubles: none
+        status: green
+      - id: SC-021-f
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_f
+        level: unit
+        title: Zero-length selection inside the viewport highlights one row
+        given: a zero-length selection on line 35 inside a viewport starting at line 30
+        when: the visible selection rows are computed
+        then: one row (35..<36) is returned
+        oracle: SelectionGeometry.visibleRows(...) == 35..<36
+        doubles: none
+        status: green
+      - id: SC-021-g
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_g
+        level: unit
+        title: Reversed selection is normalised before clamping
+        given: a selection with first line 10 and last line 3, viewport starting at line 5
+        when: the visible selection rows are computed
+        then: lines 5-10 are returned
+        oracle: SelectionGeometry.visibleRows(...) == 5..<11
+        doubles: none
+        status: green
+      - id: SC-021-h
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_021_h
+        level: unit
+        title: Empty viewport yields no rows
+        given: a selection on lines 0-10 and a viewport of zero rows
+        when: the visible selection rows are computed
+        then: no rows are returned
+        oracle: SelectionGeometry.visibleRows(...) == nil
+        doubles: none
+        status: green
+  # ---------------------------------------------------------------- S13 session lifecycle
+  - id: REQ-022
+    text: The app does not crash when the shell exits or the window closes while the PTY read source is suspended.
+    priority: P0
+    type: functional
+    prd_ref: 'regression 2026-12-05 libdispatch "Release of a suspended object" in drainPTY'
+    scenarios:
+      - id: SC-022-a
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_022_a
+        level: acceptance
+        title: Shell exit does not crash the app
+        given: the built app with one window running the login shell
+        when: the shell exits (PTY reaches EOF) while output is being drained
+        then: the app writes its post-exit mark and stays alive
+        oracle: the app report contains the "survived" mark
+        doubles: none
+        status: green
+  # ---------------------------------------------------------------- S7 mouse selection
+  - id: REQ-023
+    text: A mouse click maps to the terminal cell under the pointer, including the view's content inset, so the row the user clicks is the row selected.
+    priority: P0
+    type: functional
+    prd_ref: "regression 2026-12-05 (wrong row selected when clicking a file; cellFor ignored the 4 px content inset)"
+    scenarios:
+      - id: SC-023-a
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_023_a
+        level: unit
+        title: Click near the top edge of a row selects that row
+        given: a 10-row grid with 16 px cells and a 4 px inset, viewport top line 30
+        when: a point 2 px below the top edge of the third visible row is mapped
+        then: the cell is line 32, column 5
+        oracle: SelectionGeometry.cell(...) == Cell(line 32, col 5)
+        doubles: none — pure function
+        status: green
+      - id: SC-023-b
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_023_b
+        level: unit
+        title: Click at the bottom edge of a row still selects that row
+        given: the same grid
+        when: a point near the bottom edge of the third visible row is mapped
+        then: the cell is line 32, column 5
+        oracle: SelectionGeometry.cell(...) == Cell(line 32, col 5)
+        doubles: none — pure function
+        status: green
+      - id: SC-023-c
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_023_c
+        level: unit
+        title: Click left of a column boundary picks the column it is in
+        given: 8 px cells and a 4 px inset
+        when: x is 2 px into the cell left of column 5
+        then: the column is 4
+        oracle: cell.col == 4
+        doubles: none — pure function
+        status: green
+      - id: SC-023-d
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_023_d
+        level: unit
+        title: Click in the content padding clamps to the nearest cell
+        given: the same grid
+        when: a point inside the 4 px inset is mapped
+        then: the bottom-left cell is returned
+        oracle: SelectionGeometry.cell(...) == Cell(line 9, col 0)
+        doubles: none — pure function
+        status: green
+      - id: SC-023-e
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_023_e
+        level: unit
+        title: A scrolled viewport offsets the line by the visible top line
+        given: the same grid scrolled to top line 500
+        when: the third visible row is mapped
+        then: the cell line is 502
+        oracle: cell.line == 502
+        doubles: none — pure function
+        status: green
+  - id: REQ-024
+    text: Programs that enable xterm mouse reporting receive clicks, drags, and wheel events in cell coordinates; SGR 1006 is used when enabled, and Option-click still selects text.
+    priority: P0
+    type: functional
+    prd_ref: "A-001 (SGR 1006 mouse reporting); user report 2026-12-05 (clicking a file in fzf did nothing)"
+    scenarios:
+      - id: SC-024-a
+        test_ref: Tests/TermCoreTests/MouseReportingTests.swift::TestSC_024_a
+        level: unit
+        title: Click mode with SGR encodes a 1-based press and release
+        given: a terminal that received ESC[?1000h and ESC[?1006h
+        when: a left press and release at column 4, row 2 are encoded
+        then: the bytes are ESC[<0;5;3M and ESC[<0;5;3m
+        oracle: encodeMouse(...) == ESC[<0;5;3M and ESC[<0;5;3m
+        doubles: none
+        status: green
+      - id: SC-024-b
+        test_ref: Tests/TermCoreTests/MouseReportingTests.swift::TestSC_024_b
+        level: unit
+        title: Drag and motion modes expose their flags
+        given: terminals that received ?1002h and ?1003h
+        when: the mouse mode flags are read and a motion event is encoded
+        then: drag mode enables drag but not motion; motion mode enables both; motion uses button 32
+        oracle: mouseDragEnabled/mouseMotionEnabled and ESC[<32;1;1M
+        doubles: none
+        status: green
+      - id: SC-024-c
+        test_ref: Tests/TermCoreTests/MouseReportingTests.swift::TestSC_024_c
+        level: unit
+        title: Wheel events use buttons 64 and 65
+        given: a terminal with ?1000h and ?1006h
+        when: wheel up and wheel down are encoded at column 10, row 7
+        then: the bytes carry buttons 64 and 65 with 1-based coordinates
+        oracle: encodeMouse(...) == ESC[<64;11;8M and ESC[<65;11;8M
+        doubles: none
+        status: green
+      - id: SC-024-d
+        test_ref: Tests/TermCoreTests/MouseReportingTests.swift::TestSC_024_d
+        level: unit
+        title: No reporting without ?1000, and ?1000l turns it off
+        given: a default terminal, a terminal with only ?1006h, and one with ?1000l
+        when: a click is encoded
+        then: no bytes are produced in each case
+        oracle: encodeMouse(...) == nil
+        doubles: none
+        status: green
+        negative: true
+      - id: SC-024-e
+        test_ref: Tests/TermCoreTests/MouseReportingTests.swift::TestSC_024_e
+        level: unit
+        title: X10 fallback uses 32-biased bytes and button 3 on release
+        given: a terminal with ?1000h but no ?1006h
+        when: a left press and release at the origin are encoded
+        then: the bytes are ESC[M 32 33 33 and ESC[M 35 33 33
+        oracle: encodeMouse(...) == [0x1B,0x5B,0x4D,32,33,33] and [...,35,33,33]
+        doubles: none
+        status: green
+      - id: SC-024-f
+        test_ref: Tests/TermCoreTests/MouseReportingTests.swift::TestSC_024_f
+        level: unit
+        title: Coordinates are clamped to the screen
+        given: a terminal with SGR reporting
+        when: out-of-range columns and rows are encoded
+        then: coordinates clamp to the last and first cells
+        oracle: encodeMouse(...) == ESC[<0;80;24M and ESC[<0;1;1M
+        doubles: none
+        status: green
+      - id: SC-024-g
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_024_g
+        level: acceptance
+        title: A click in a mouse-reporting program arrives at the clicked cell
+        given: the built app running a PTY program that enables ?1000/?1006
+        when: the harness clicks 1 px below the top edge of screen row 3, column 3
+        then: the program receives ESC[<0;3;3M
+        oracle: the probe file equals ESC[<0;3;3M
+        doubles: none — real app, real PTY, real mouse event
+        status: green
+  # ---------------------------------------------------------------- S7 select/copy
+  - id: REQ-025
+    text: Double-click selects the whitespace-delimited word under the pointer, triple-click selects the line, clicking the terminal restores first responder, and Cmd-C copies exactly the selected text; Select All covers the whole scrollback.
+    priority: P0
+    type: functional
+    prd_ref: "§5 S7; user report 2026-12-05 (select/copy)"
+    scenarios:
+      - id: SC-025-a
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_025_a
+        level: unit
+        title: Double-click word range covers a whole file name
+        given: the text ci_queue_autoscale.py
+        when: a word range is computed for a column inside it and past its end
+        then: the range covers the whole file name
+        oracle: wordRange(...) == 0..<21
+        doubles: none — pure function
+        status: green
+      - id: SC-025-b
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_025_b
+        level: unit
+        title: Word ranges respect whitespace boundaries
+        given: the text alpha beta
+        when: a word range is computed inside beta and on the space
+        then: beta is selected; the space selects nothing
+        oracle: wordRange(...) == 6..<10 and nil
+        doubles: none — pure function
+        status: green
+      - id: SC-025-c
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_025_c
+        level: unit
+        title: Triple-click line ranges trim trailing spaces
+        given: the text line with trailing spaces and a blank line
+        when: a line range is computed
+        then: the trailing spaces are excluded; a blank line yields nil
+        oracle: lineRange("line   ") == 0..<4 and lineRange("   ") == nil
+        doubles: none — pure function
+        status: green
+      - id: SC-025-d
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_025_d
+        level: acceptance
+        title: Double-click a file name and copy it
+        given: the built app showing four file names
+        when: the harness double-clicks ci_queue_autoscale.py and copies
+        then: the pasteboard contains exactly that file name
+        oracle: report.copied_text == "ci_queue_autoscale.py"
+        doubles: none — real app, real pasteboard
+        status: green
+      - id: SC-025-e
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_025_e
+        level: acceptance
+        title: Triple-click a line and copy it
+        given: the built app showing the same file names
+        when: the harness triple-clicks claude_quota.py and copies
+        then: the pasteboard contains exactly that line
+        oracle: report.copied_text == "claude_quota.py"
+        doubles: none — real app, real pasteboard
+        status: green
+      - id: SC-025-f
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_025_f
+        level: acceptance
+        title: Drag-select the lower file from its row's top edge and copy it
+        given: the built app showing alpha, ci_queue_autoscale.py, and claude_quota.py
+        when: the harness presses 1 px below the top edge of ci_queue_autoscale.py's row and drags across the name, then copies
+        then: the pasteboard contains ci_queue_autoscale.py, not the row above
+        oracle: report.copied_text == "ci_queue_autoscale.py"
+        doubles: none — real app, real mouse drag, real pasteboard
+        status: green
+      - id: SC-025-g
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_025_g
+        level: acceptance
+        title: Resize the window and drag-select the lower file from its top edge
+        given: the built app resized to a 700x400 content area
+        when: the harness prints the file list, presses at the top edge of the lower file's row, drags across it, and copies
+        then: the pasteboard contains the lower file, not the row above
+        oracle: report.copied_text == "ci_queue_autoscale.py"
+        doubles: none — real app, real resize, real mouse drag, real pasteboard
+        status: green

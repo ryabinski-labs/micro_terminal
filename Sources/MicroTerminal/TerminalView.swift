@@ -1,0 +1,326 @@
+import AppKit
+import TermCore
+
+/// The terminal surface: draws the grid or the scrolled history, handles keys,
+/// mouse selection, and scrolling. Backed by a layer so a hidden window's backing
+/// surface can be released (A-002).
+@MainActor
+final class TerminalView: NSView {
+    private weak var controller: TerminalWindowController?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.contentsScale = 1.0
+    }
+
+    /// Called by the window controller once `super.init()` has completed.
+    func attach(controller: TerminalWindowController) {
+        self.controller = controller
+        let bg = controller.renderer.defaultBackground
+        layer?.backgroundColor = NSColor(red: CGFloat(bg.r) / 255.0, green: CGFloat(bg.g) / 255.0,
+                                         blue: CGFloat(bg.b) / 255.0, alpha: 1).cgColor
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    // The window is always layer-composited and non-opaque (even with blur off, the
+    // renderer paints an opaque background). Declaring the view opaque here makes AppKit
+    // allocate an extra opaque backing surface (~1.3 MB, SC-005-a); the renderer already
+    // fills every pixel, so reporting false costs nothing visually.
+    override var isOpaque: Bool { false }
+    // Not flipped: the renderer and the overlays both compute rows top-down with
+    // y = bounds.height - (row + 1) * cellHeight, matching the bitmap layout.
+
+    // MARK: - Drawing
+
+    /// Padding between the window content edge and the cell grid (S12 polish): gives the
+    /// first row breathing room and keeps glyph ink clear of the content-top edge.
+    static let contentPadding: CGFloat = 4
+
+    override func draw(_ dirtyRect: NSRect) {
+        // A miniaturized window has had its backing surface released (A-002);
+        // never rebuild it while hidden.
+        guard let controller, !(window?.isMiniaturized ?? false),
+              let context = NSGraphicsContext.current?.cgContext else { return }
+        let cw = Int(controller.renderer.cellSize.width)
+        let ch = Int(controller.renderer.cellSize.height)
+        let alpha = controller.blurEnabled ? controller.backgroundAlpha : 1.0
+        let pad = Self.contentPadding
+        let inner = CGSize(width: bounds.width - 2 * pad, height: bounds.height - 2 * pad)
+        context.saveGState()
+        context.translateBy(x: pad, y: pad)
+        if controller.scrollOffset == 0 {
+            controller.renderer.draw(controller.terminal, in: context, backgroundAlpha: alpha,
+                                     canvasHeight: inner.height)
+        } else {
+            controller.renderer.draw(controller.visibleLines(), cols: controller.terminal.cols,
+                                     in: context, backgroundAlpha: alpha, canvasSize: inner)
+        }
+        drawFindHighlight(in: context, cw: cw, ch: ch, canvasHeight: inner.height)
+        drawSelection(in: context, cw: cw, ch: ch, canvasHeight: inner.height)
+        context.restoreGState()
+    }
+
+    private func drawFindHighlight(in context: CGContext, cw: Int, ch: Int, canvasHeight: CGFloat) {
+        guard let controller, let match = controller.currentFindMatch else { return }
+        let top = controller.topVisibleLine
+        guard match.line >= top, match.line < top + controller.terminal.rows else { return }
+        let row = match.line - top
+        let y = canvasHeight - CGFloat((row + 1) * ch)
+        let x = CGFloat(min(match.column, controller.terminal.cols - 1) * cw)
+        let length = max(1, min(controller.terminal.cols - min(match.column, controller.terminal.cols - 1), 32))
+        context.setFillColor(CGColor(red: 1.0, green: 0.85, blue: 0.2, alpha: 0.35))
+        context.fill(CGRect(x: x, y: y, width: CGFloat(length * cw), height: CGFloat(ch)))
+    }
+
+    private func drawSelection(in context: CGContext, cw: Int, ch: Int, canvasHeight: CGFloat) {
+        guard let controller, let start = controller.selectionStart, let end = controller.selectionEnd else { return }
+        var first = start, last = end
+        if first.line > last.line || (first.line == last.line && first.col > last.col) {
+            swap(&first, &last)
+        }
+        let top = controller.topVisibleLine
+        let cols = controller.terminal.cols
+        // Clamp to the visible viewport (SC-021): a selection made before a scroll or
+        // resize can lie entirely outside it; SelectionGeometry returns nil then instead
+        // of building an inverted range that traps ("lowerBound <= upperBound").
+        guard let visible = SelectionGeometry.visibleRows(
+            first: first.line, last: last.line, top: top, rows: controller.terminal.rows)
+        else { return }
+        context.setFillColor(CGColor(red: 0.35, green: 0.55, blue: 0.9, alpha: 0.4))
+        for lineIndex in visible {
+            let row = lineIndex - top
+            let y = canvasHeight - CGFloat((row + 1) * ch)
+            let fromCol = lineIndex == first.line ? first.col : 0
+            let toCol = lineIndex == last.line ? last.col : cols - 1
+            let x = CGFloat(max(fromCol, 0) * cw)
+            let spanCols = min(toCol, cols - 1) - max(fromCol, 0) + 1
+            let width = CGFloat(spanCols * cw)
+            context.fill(CGRect(x: x, y: y, width: width, height: CGFloat(ch)))
+        }
+    }
+
+    // MARK: - Keyboard
+
+    override func keyDown(with event: NSEvent) {
+        guard let controller else { super.keyDown(with: event); return }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == [.option, .command], let chars = event.characters, chars == "m" || chars == "M" {
+            controller.toggleDebugOverlay()
+            return
+        }
+        controller.handleKey(event)
+    }
+
+    // MARK: - Mouse selection
+
+    /// Button currently reported to the program (0 left, 1 middle, 2 right), used to
+    /// pair the release and to send drag motion. nil when the click is a text selection.
+    private var mouseReportButton: Int?
+    private var lastMouseCell: (line: Int, col: Int)?
+
+    override func mouseDown(with event: NSEvent) {
+        guard let controller else { return }
+        // Clicking the terminal must reclaim first responder so keys and Cmd-C work
+        // after interacting with another window or the menu.
+        window?.makeFirstResponder(self)
+        let cell = cellFor(event)
+        if sendMouse(event, button: 0, press: true) {
+            mouseReportButton = 0
+            lastMouseCell = cell
+            return
+        }
+        switch event.clickCount {
+        case 2:
+            controller.selectWord(atLine: cell.line, column: cell.col)
+        case 3...:
+            controller.selectLine(atLine: cell.line)
+        default:
+            controller.selectionStart = cell
+            controller.selectionEnd = cell
+            needsDisplay = true
+        }
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let controller else { return }
+        if let button = mouseReportButton {
+            let cell = cellFor(event)
+            if let last = lastMouseCell, last.line == cell.line, last.col == cell.col { return }
+            guard controller.terminal.mouseDragEnabled else { return }
+            _ = sendMouse(event, button: button + 32, press: true)
+            lastMouseCell = cell
+            return
+        }
+        controller.selectionEnd = cellFor(event)
+        needsDisplay = true
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let button = mouseReportButton else { return }
+        _ = sendMouse(event, button: button, press: false)
+        mouseReportButton = nil
+        lastMouseCell = nil
+    }
+
+    override func rightMouseDown(with event: NSEvent) {
+        if sendMouse(event, button: 2, press: true) {
+            mouseReportButton = 2
+            lastMouseCell = cellFor(event)
+        } else {
+            super.rightMouseDown(with: event)
+        }
+    }
+
+    override func rightMouseUp(with event: NSEvent) {
+        guard mouseReportButton == 2 else { return super.rightMouseUp(with: event) }
+        _ = sendMouse(event, button: 2, press: false)
+        mouseReportButton = nil
+        lastMouseCell = nil
+    }
+
+    /// Forward a mouse event to the PTY when the program enabled xterm mouse reporting.
+    /// Option-click is reserved for text selection (the Terminal.app convention), so it
+    /// never reaches the program.
+    @discardableResult
+    private func sendMouse(_ event: NSEvent, button: Int, press: Bool) -> Bool {
+        guard let controller, controller.terminal.mouseReportingEnabled else { return false }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        guard !flags.contains(.option) else { return false }
+        var code = button
+        if flags.contains(.shift) { code += 4 }
+        if flags.contains(.control) { code += 16 }
+        let cell = cellFor(event)
+        let (col, row) = screenCell(for: cell)
+        guard let bytes = controller.terminal.encodeMouse(button: code, col: col, row: row,
+                                                          press: press) else { return false }
+        controller.session.write(bytes)
+        return true
+    }
+
+    private func screenCell(for cell: (line: Int, col: Int)) -> (col: Int, row: Int) {
+        guard let controller else { return (0, 0) }
+        let row = max(0, min(controller.terminal.rows - 1, cell.line - controller.topVisibleLine))
+        let col = max(0, min(controller.terminal.cols - 1, cell.col))
+        return (col, row)
+    }
+
+    private func cellFor(_ event: NSEvent) -> (line: Int, col: Int) {
+        guard let controller else { return (line: 0, col: 0) }
+        let point = convert(event.locationInWindow, from: nil)
+        let ch = max(1, Int(controller.renderer.cellSize.height))
+        let cw = max(1, Int(controller.renderer.cellSize.width))
+        // The grid is drawn inside `contentPadding`; the pointer must lose that inset
+        // before it is divided by the cell size (2026-12-05: a click in the top 4 px of
+        // a row selected the row above).
+        let cell = SelectionGeometry.cell(
+            x: Double(point.x), y: Double(point.y),
+            cellWidth: cw, cellHeight: ch, padding: Int(Self.contentPadding),
+            cols: controller.terminal.cols, rows: controller.terminal.rows,
+            topLine: controller.topVisibleLine)
+        return (line: cell.line, col: cell.col)
+    }
+
+    /// Point in window coordinates for a grid cell (row from the top). `yOffset` is
+    /// measured from the bottom of the cell; `cellHeight - 1` is the top edge.
+    private func debugPoint(col: Int, row: Int, yOffset: Int?) -> NSPoint? {
+        guard let controller else { return nil }
+        let cw = max(1, Int(controller.renderer.cellSize.width))
+        let ch = max(1, Int(controller.renderer.cellSize.height))
+        let pad = Int(Self.contentPadding)
+        let clampedCol = max(0, min(controller.terminal.cols - 1, col))
+        let clampedRow = max(0, min(controller.terminal.rows - 1, row))
+        let x = CGFloat(pad + clampedCol * cw + cw / 2)
+        let y = CGFloat(pad + (controller.terminal.rows - 1 - clampedRow) * ch + (yOffset ?? ch / 2))
+        return convert(NSPoint(x: x, y: y), to: nil)
+    }
+
+    /// Test hook: synthesize a click at a grid cell (row from the top).
+    func debugClick(col: Int, row: Int, yOffset: Int? = nil, clickCount: Int = 1) {
+        guard let window, let point = debugPoint(col: col, row: row, yOffset: yOffset) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        guard let down = NSEvent.mouseEvent(
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: now,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: clickCount, pressure: 1),
+            let up = NSEvent.mouseEvent(
+                with: .leftMouseUp, location: point, modifierFlags: [], timestamp: now,
+                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: clickCount, pressure: 0)
+        else { return }
+        mouseDown(with: down)
+        mouseUp(with: up)
+    }
+
+    /// Test hook: synthesize a press-drag-release selection from one cell to another.
+    func debugDrag(fromCol: Int, fromRow: Int, toCol: Int, toRow: Int) {
+        guard let window,
+              let start = debugPoint(col: fromCol, row: fromRow, yOffset: 15),
+              let end = debugPoint(col: toCol, row: toRow, yOffset: 8) else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        func event(_ type: NSEvent.EventType, _ point: NSPoint, _ pressure: Float) -> NSEvent? {
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: now,
+                               windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                               clickCount: 1, pressure: pressure)
+        }
+        guard let down = event(.leftMouseDown, start, 1),
+              let drag = event(.leftMouseDragged, end, 1),
+              let up = event(.leftMouseUp, end, 0) else { return }
+        mouseDown(with: down)
+        mouseDragged(with: drag)
+        mouseUp(with: up)
+    }
+
+    // MARK: - Scrolling
+
+    override func scrollWheel(with event: NSEvent) {
+        guard let controller else { return }
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        // A full-screen program with mouse reporting owns the wheel; only Option-scroll
+        // falls through to the scrollback, matching the selection convention.
+        if controller.terminal.mouseReportingEnabled, !flags.contains(.option) {
+            let delta = event.scrollingDeltaY
+            guard delta != 0 else { return }
+            let button = delta > 0 ? 64 : 65
+            let count = max(1, min(3, Int(abs(delta) / 10)))
+            for _ in 0..<count { _ = sendMouse(event, button: button, press: true) }
+            return
+        }
+        let ch = CGFloat(max(Int(controller.renderer.cellSize.height), 1))
+        let deltaLines = Int((-event.scrollingDeltaY / ch).rounded())
+        if deltaLines != 0 {
+            controller.scroll(by: deltaLines)
+        }
+    }
+
+    // MARK: - Menu actions (responder chain)
+
+    @objc func copy(_ sender: Any?) {
+        controller?.copySelection()
+    }
+
+    @objc func paste(_ sender: Any?) {
+        controller?.pasteClipboard()
+    }
+
+    @objc override func selectAll(_ sender: Any?) {
+        controller?.selectAll()
+    }
+
+    @objc func findText(_ sender: Any?) {
+        controller?.toggleFindBar()
+    }
+
+    @objc func clearScrollback(_ sender: Any?) {
+        controller?.clearScrollback()
+    }
+
+    // MARK: - Accessibility (PRD §6 baseline)
+
+    override func accessibilityRole() -> NSAccessibility.Role? { .textArea }
+
+    override func accessibilityLabel() -> String? {
+        controller?.terminal.visibleText.joined(separator: "\n")
+    }
+}

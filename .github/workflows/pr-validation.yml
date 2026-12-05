@@ -1,0 +1,53 @@
+name: PR Validation
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    name: Swift build and tests
+    runs-on: macos-14
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          swift --version
+          xcodebuild -version
+
+      - name: Build debug
+        run: swift build
+
+      - name: Run unit and integration tests
+        run: swift test
+
+      - name: Build release
+        run: swift build -c release
+
+      - name: Build app bundle
+        run: ./scripts/build-app.sh
+
+      - name: Memory budget gate
+        run: ./scripts/memtest.sh
+
+      - name: Open source readiness checks
+        run: |
+          python3 .github/scripts/readme_audit.py . --fail-on warn
+          python3 .github/scripts/license_metadata_audit.py . --fail-on warn
+          python3 .github/scripts/workflow_audit.py . --fail-on blocker
