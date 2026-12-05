@@ -305,6 +305,34 @@ struct AcceptanceTests {
         #expect(report?.copied_text == "ci_queue_autoscale.py")
     }
 
+    // SC-026-d Drop an image file with a space in its name, press Return, and verify the
+    // shell received the exact quoted path (the executable test image records "$0").
+    @Test
+    func TestSC_026_d() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("microterm-drop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let image = dir.appendingPathComponent("image drop.png")
+        let marker = dir.appendingPathComponent("dropped-path.txt")
+        let script = "#!/bin/sh\nprintf '%s' \"$0\" > \"\(marker.path)\"\n"
+        try script.write(to: image, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: image.path)
+
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "drop", "window": 0, "paths": [image.path]],
+            ["op": "run", "window": 0, "command": ""],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "dropped"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        _ = app.waitForReport(timeout: 20) { $0.marks?["dropped"] != nil }
+        let recorded = (try? String(contentsOf: marker, encoding: .utf8)) ?? ""
+        #expect(recorded == image.path)
+    }
+
     // SC-022-a Shell exit must not crash the app. Regression: libdispatch "Release of a
     // suspended object" when the suspended read source was cancelled on EOF. Oracle: the
     // app writes the "survived" mark after the shell exits.

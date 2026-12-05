@@ -60,6 +60,11 @@ final class TerminalView: NSView {
         drawFindHighlight(in: context, cw: cw, ch: ch, canvasHeight: inner.height)
         drawSelection(in: context, cw: cw, ch: ch, canvasHeight: inner.height)
         context.restoreGState()
+        if isDropTarget {
+            context.setStrokeColor(CGColor(red: 0.35, green: 0.55, blue: 0.9, alpha: 0.9))
+            context.setLineWidth(2)
+            context.stroke(bounds.insetBy(dx: 1.5, dy: 1.5))
+        }
     }
 
     private func drawFindHighlight(in context: CGContext, cw: Int, ch: Int, canvasHeight: CGFloat) {
@@ -113,12 +118,100 @@ final class TerminalView: NSView {
         controller.handleKey(event)
     }
 
+    // MARK: - Drag and drop
+
+    private func fileURLs(from pasteboard: NSPasteboard) -> [URL] {
+        let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
+        let objects = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
+        return objects.filter(\.isFileURL)
+    }
+
+    /// A browser image drag has pixels, not a file. Save it as a temporary PNG and insert
+    /// that path; the shell can then hand it to any tool. Finder image drops are file URLs.
+    private func imageFile(from pasteboard: NSPasteboard) -> URL? {
+        let data: Data?
+        if let png = pasteboard.data(forType: .png) {
+            data = png
+        } else if let tiff = pasteboard.data(forType: .tiff),
+                  let rep = NSBitmapImageRep(data: tiff) {
+            data = rep.representation(using: .png, properties: [:])
+        } else {
+            data = nil
+        }
+        guard let data else { return nil }
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("microterm-drop-\(UUID().uuidString).png")
+        do {
+            try data.write(to: url)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private func canAccept(_ pasteboard: NSPasteboard) -> Bool {
+        !fileURLs(from: pasteboard).isEmpty || imageFile(from: pasteboard) != nil
+    }
+
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard canAccept(sender.draggingPasteboard) else {
+            isDropTarget = false
+            needsDisplay = true
+            return []
+        }
+        isDropTarget = true
+        needsDisplay = true
+        return .copy
+    }
+
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation {
+        canAccept(sender.draggingPasteboard) ? .copy : []
+    }
+
+    override func draggingExited(_ sender: NSDraggingInfo?) {
+        isDropTarget = false
+        needsDisplay = true
+    }
+
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        canAccept(sender.draggingPasteboard)
+    }
+
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        isDropTarget = false
+        needsDisplay = true
+        let pasteboard = sender.draggingPasteboard
+        if !fileURLs(from: pasteboard).isEmpty {
+            handleDroppedURLs(fileURLs(from: pasteboard))
+            return true
+        }
+        if let image = imageFile(from: pasteboard) {
+            handleDroppedURLs([image])
+            return true
+        }
+        return false
+    }
+
+    private func handleDroppedURLs(_ urls: [URL]) {
+        guard let controller, !urls.isEmpty else { return }
+        controller.insertDropped(paths: urls.map(\.path))
+        window?.makeFirstResponder(self)
+        needsDisplay = true
+    }
+
+    /// Test hook: insert dropped paths without constructing an NSDraggingInfo.
+    func debugDrop(paths: [String]) {
+        handleDroppedURLs(paths.map { URL(fileURLWithPath: $0) })
+    }
+
     // MARK: - Mouse selection
 
     /// Button currently reported to the program (0 left, 1 middle, 2 right), used to
     /// pair the release and to send drag motion. nil when the click is a text selection.
     private var mouseReportButton: Int?
     private var lastMouseCell: (line: Int, col: Int)?
+    /// Draws an accent border while a file or image is dragged over the terminal.
+    private var isDropTarget = false
 
     override func mouseDown(with event: NSEvent) {
         guard let controller else { return }

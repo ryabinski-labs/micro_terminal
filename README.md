@@ -1,5 +1,8 @@
 # micro_terminal
 
+[![PR Validation](https://github.com/ryabinski-labs/micro_terminal/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/ryabinski-labs/micro_terminal/actions/workflows/pr-validation.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ryabinski-labs/micro_terminal/badge)](https://scorecard.dev/viewer/?uri=github.com/ryabinski-labs/micro_terminal)
+
 A memory-lean macOS terminal built with Swift and AppKit. It behaves like a small
 Terminal.app — login shell, 256-color and 24-bit color, alternate screen, bracketed
 paste, multiple windows, find, settings, copy/paste — and treats memory as its primary
@@ -109,8 +112,9 @@ release binary, writes the app bundle and icon, and ad-hoc signs it for local us
 
 ```sh
 swift test                                              # unit + integration
-MICROTERM_ACCEPTANCE=1 swift test --filter AcceptanceTests   # real GUI app
-./scripts/memtest.sh                                    # CI memory gate
+MICROTERM_ACCEPTANCE=1 swift test --filter AcceptanceTests --skip PerformanceTests
+MICROTERM_ACCEPTANCE=1 swift test --filter PerformanceTests   # idle machine
+./scripts/memtest.sh                                          # CI memory gate
 ```
 
 The acceptance suite launches the real app and opens windows; it needs a logged-in macOS
@@ -121,6 +125,9 @@ GUI session. The memory gate measures the process footprint with `/usr/bin/footp
 - **Cmd-N** opens a window in the working directory reported by OSC 7, else home.
 - **Cmd-F** searches all scrollback; Return jumps to the next match.
 - **Cmd-C / Cmd-V** copy and paste; paste is bracketed when the program enables it.
+- **Drag** a file or image onto the window to insert its shell-escaped path. Files from
+  Finder keep their path; image data dragged from a browser is saved to a temporary PNG
+  first.
 - **Drag** selects text; **double-click** selects the word; **triple-click** selects the
   line. With a program that enables xterm mouse reporting, hold **Option** while dragging
   to select text, and **Cmd-A** selects the whole buffer.
