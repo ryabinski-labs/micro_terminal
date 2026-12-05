@@ -1,5 +1,8 @@
 # micro_terminal
 
+[![PR Validation](https://github.com/ryabinski-labs/micro_terminal/actions/workflows/pr-validation.yml/badge.svg)](https://github.com/ryabinski-labs/micro_terminal/actions/workflows/pr-validation.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ryabinski-labs/micro_terminal/badge)](https://scorecard.dev/viewer/?uri=github.com/ryabinski-labs/micro_terminal)
+
 A memory-lean macOS terminal built with Swift and AppKit. It behaves like a small
 Terminal.app — login shell, 256-color and 24-bit color, alternate screen, bracketed
 paste, multiple windows, find, settings, copy/paste — and treats memory as its primary
