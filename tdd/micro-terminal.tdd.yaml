@@ -1096,3 +1096,21 @@ requirements:
         doubles: app drop hook (the same insertion path as performDragOperation); the pasteboard extraction is not exercised
         status: green
         notes: "The test hook bypasses NSDraggingInfo; it verifies the shell insertion and quoting that performDragOperation calls."
+  # ---------------------------------------------------------------- S6/S7 selection highlight
+  - id: REQ-027
+    text: Selection and find highlights align with the grid row even when the inset height has a remainder below one cell height.
+    priority: P0
+    type: functional
+    prd_ref: "§6 selection; regression 2026-12-05 (copy correct, blue highlight one row above)"
+    scenarios:
+      - id: SC-027-a
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_027_a
+        level: unit
+        title: Highlight height uses the bottom-aligned grid height
+        given: a 30-row grid of 13 px cells in a 401 px inset, and a 35-row grid of 16 px cells in 560 px
+        when: the highlight row y is computed
+        then: it uses min(rows * cellHeight, insetHeight); the 401 px case is 390, not 401
+        oracle: gridHeight(30,13,401) == 390 AND rowY(1,13,390) == 364
+        doubles: none — pure function
+        status: green
+        notes: "Reported in UAT: Cmd-C copied the correct row while the blue band drew one row above with Monaco 9 in a restored 496x437 window."

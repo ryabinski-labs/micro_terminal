@@ -33,6 +33,20 @@ public enum SelectionGeometry {
         return Cell(line: topLine + (rows - 1 - rowFromBottom), col: col)
     }
 
+    /// Height actually occupied by the grid inside the view. The renderer draws
+    /// `rows * cellHeight` pixels bottom-aligned; when the inset height has a remainder
+    /// (a restored window with a non-multiple height), the selection highlight must use
+    /// this height, not the full inset, or it appears above the row (2026-12-05 UAT).
+    public static func gridHeight(rows: Int, cellHeight: Int, canvasHeight: Double) -> Double {
+        guard rows > 0, cellHeight > 0 else { return 0 }
+        return min(Double(rows * cellHeight), canvasHeight)
+    }
+
+    /// Top edge of a grid row, measured from the bottom of the inset area.
+    public static func rowY(row: Int, cellHeight: Int, gridHeight: Double) -> Double {
+        gridHeight - Double((row + 1) * cellHeight)
+    }
+
     /// Scalar range of the word under `column` in `text`, whitespace-delimited so a
     /// double-click on `ci_queue_autoscale.py` selects the whole file name. Returns nil
     /// for a click on whitespace or an empty line.

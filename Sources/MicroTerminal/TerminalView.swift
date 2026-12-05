@@ -57,8 +57,16 @@ final class TerminalView: NSView {
             controller.renderer.draw(controller.visibleLines(), cols: controller.terminal.cols,
                                      in: context, backgroundAlpha: alpha, canvasSize: inner)
         }
-        drawFindHighlight(in: context, cw: cw, ch: ch, canvasHeight: inner.height)
-        drawSelection(in: context, cw: cw, ch: ch, canvasHeight: inner.height)
+        // The renderer draws the grid bottom-aligned in min(rows*ch, inner.height).
+        // A restored window can leave a remainder; the selection/find overlays must use
+        // the same height as the grid or they sit above the selected row (UAT 2026-12-05).
+        let gridHeight: CGFloat = controller.scrollOffset == 0
+            ? CGFloat(SelectionGeometry.gridHeight(rows: controller.terminal.rows,
+                                                   cellHeight: ch,
+                                                   canvasHeight: Double(inner.height)))
+            : inner.height
+        drawFindHighlight(in: context, cw: cw, ch: ch, gridHeight: gridHeight)
+        drawSelection(in: context, cw: cw, ch: ch, gridHeight: gridHeight)
         context.restoreGState()
         if isDropTarget {
             context.setStrokeColor(CGColor(red: 0.35, green: 0.55, blue: 0.9, alpha: 0.9))
@@ -67,19 +75,20 @@ final class TerminalView: NSView {
         }
     }
 
-    private func drawFindHighlight(in context: CGContext, cw: Int, ch: Int, canvasHeight: CGFloat) {
+    private func drawFindHighlight(in context: CGContext, cw: Int, ch: Int, gridHeight: CGFloat) {
         guard let controller, let match = controller.currentFindMatch else { return }
         let top = controller.topVisibleLine
         guard match.line >= top, match.line < top + controller.terminal.rows else { return }
         let row = match.line - top
-        let y = canvasHeight - CGFloat((row + 1) * ch)
+        let y = CGFloat(SelectionGeometry.rowY(row: row, cellHeight: ch,
+                                               gridHeight: Double(gridHeight)))
         let x = CGFloat(min(match.column, controller.terminal.cols - 1) * cw)
         let length = max(1, min(controller.terminal.cols - min(match.column, controller.terminal.cols - 1), 32))
         context.setFillColor(CGColor(red: 1.0, green: 0.85, blue: 0.2, alpha: 0.35))
         context.fill(CGRect(x: x, y: y, width: CGFloat(length * cw), height: CGFloat(ch)))
     }
 
-    private func drawSelection(in context: CGContext, cw: Int, ch: Int, canvasHeight: CGFloat) {
+    private func drawSelection(in context: CGContext, cw: Int, ch: Int, gridHeight: CGFloat) {
         guard let controller, let start = controller.selectionStart, let end = controller.selectionEnd else { return }
         var first = start, last = end
         if first.line > last.line || (first.line == last.line && first.col > last.col) {
@@ -96,7 +105,8 @@ final class TerminalView: NSView {
         context.setFillColor(CGColor(red: 0.35, green: 0.55, blue: 0.9, alpha: 0.4))
         for lineIndex in visible {
             let row = lineIndex - top
-            let y = canvasHeight - CGFloat((row + 1) * ch)
+            let y = CGFloat(SelectionGeometry.rowY(row: row, cellHeight: ch,
+                                                   gridHeight: Double(gridHeight)))
             let fromCol = lineIndex == first.line ? first.col : 0
             let toCol = lineIndex == last.line ? last.col : cols - 1
             let x = CGFloat(max(fromCol, 0) * cw)

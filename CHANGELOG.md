@@ -6,6 +6,12 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The blue selection and find highlights now use the grid's bottom-aligned height, so
+  they stay on the selected row when a restored window's height is not an exact multiple
+  of the cell height. Copy was already correct.
+
 ### Added
 
 - Drag a file or image onto a terminal window to insert its shell-escaped absolute path.
