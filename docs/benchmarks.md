@@ -1,8 +1,8 @@
 # Benchmarks
 
-The release gate is the PRD's reference window: **one 900×600-point window with 10,000
-lines of scrollback**, sampled with `/usr/bin/footprint` **5 seconds after output stops**.
-The budget is **44 MB** for the first window (`SC-005-a`).
+The release gate is the PRD's reference window: one 900×600-point window with 10,000
+lines of scrollback, sampled with `/usr/bin/footprint` 5 seconds after output stops. The
+budget is 44 MB for the first window (`SC-005-a`).
 
 ## Reproduce
 
@@ -30,7 +30,7 @@ Measured 2026-12-05 on:
 | 1 | 39 MB | 10,026 | 86,803 bytes |
 | 2 | 40 MB | 10,026 | 86,803 bytes |
 | 3 | 39 MB | 10,026 | 86,803 bytes |
-| **Median** | **39 MB** | **10,026** | **86,803 bytes** |
+| Median | 39 MB | 10,026 | 86,803 bytes |
 
 Raw output from one run:
 

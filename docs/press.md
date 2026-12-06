@@ -1,12 +1,14 @@
 # Press kit
 
+Facts, links, and images for writing about micro_terminal 1.0.4.
+
 ## What it is
 
-**micro_terminal** is an MIT-licensed, native macOS terminal written in Swift and AppKit.
-It is for people on 8–24 GB Macs who keep a terminal open all day and want Terminal.app
+micro_terminal is an MIT-licensed, native macOS terminal written in Swift and AppKit. It
+is for people on 8–24 GB Macs who keep a terminal open all day and want Terminal.app
 behavior without Terminal.app's footprint.
 
-- Version: **1.0.4**, released 2026-12-06
+- Version: 1.0.4, released 2026-12-06
 - Platform: macOS 14 Sonoma or newer; universal (Apple silicon and Intel)
 - Distribution: signed, notarized, stapled DMG and a Homebrew tap
 - License: MIT
@@ -15,14 +17,14 @@ behavior without Terminal.app's footprint.
 ## The story
 
 The terminal is one of the apps that is always open. On 2026-12-05, Terminal.app held a
-**257 MB physical footprint (306 MB peak)** in a three-window session on a 24 GB Mac.
+257 MB physical footprint (306 MB peak) in a three-window session on a 24 GB Mac.
 micro_terminal was built around a different constraint: keep 10,000 lines of scrollback in
 compressed `mmap` blocks, return free pages when output settles, and trim when a window is
 idle, hidden, or the app is inactive.
 
-In the reference workload — one 900×600 window, 10,000 lines from `ls -laR /usr`, sampled
-five seconds after output stops — micro_terminal measured **39–40 MB** (median 39 MB) with
-**10,026 retained lines** and **86,803 bytes of compressed scrollback**.
+In the reference workload (one 900×600 window, 10,000 lines from `ls -laR /usr`, sampled
+five seconds after output stops), micro_terminal measured 39–40 MB (median 39 MB) with
+10,026 retained lines and 86,803 bytes of compressed scrollback.
 
 The project is deliberately small: no tabs, split panes, inline images, ligatures, plugins,
 scripting API, or auto-updater. It is not a GPU terminal and does not claim to be faster
@@ -31,12 +33,13 @@ behavior with a much smaller memory profile.
 
 ## What is different
 
-- **Compressed scrollback in RAM.** 10,000 lines occupy about 87 KB of compressed storage
-  after hot rows are sealed; history is never written to disk.
-- **Memory trimming as a first-class feature.** Idle, hidden, inactive, and
-  memory-pressure paths release caches and free pages.
-- **Native AppKit and CoreText.** No Electron, no GPU stack, no runtime dependencies.
-- **Small surface area.** Login shell, 256-color and 24-bit color, alternate screen,
+- Compressed scrollback stays in RAM. 10,000 lines occupy about 87 KB of compressed
+  storage after hot rows are sealed; history is never written to disk.
+- Memory trimming runs when a window is idle, hidden, or inactive, and on memory-pressure
+  events. It releases caches and free pages.
+- The app uses native AppKit and CoreText. There is no Electron, no GPU stack, and no
+  runtime dependency.
+- The feature set is small: login shell, 256-color and 24-bit color, alternate screen,
   bracketed paste, mouse reporting, multiple windows, find, settings, copy/paste, and
   Finder/file drag-and-drop.
 
@@ -65,6 +68,9 @@ brew install --cask micro-terminal
 
 Or download the DMG from the release page and drag `micro_terminal.app` to Applications.
 
+Full instructions for Homebrew trust, DMG verification, updates, uninstalls, and
+troubleshooting: [Install micro_terminal](installation.md).
+
 ## What it is not
 
 - Not a GPU terminal; Ghostty, Alacritty, and kitty are faster at raw rendering.
@@ -84,7 +90,7 @@ Or download the DMG from the release page and drag `micro_terminal.app` to Appli
 
 ## Contact
 
-Yoni Ryabinski, maintainer — cigan1@gmail.com
+Yoni Ryabinski, maintainer: cigan1@gmail.com
 
 For bug reports and feature requests, use GitHub Issues. For security reports, use the
 private vulnerability reporting link in [`SECURITY.md`](../SECURITY.md).

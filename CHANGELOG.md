@@ -25,6 +25,8 @@ Signed, notarized, stapled universal DMG published.
   temporary PNG first. Multiple files are space-separated.
 - Reproducible memory benchmark (`bench/terminal-footprint.sh`) and launch assets:
   `docs/benchmarks.md`, `docs/press.md`, screenshot, and demo GIF.
+- Detailed installation, update, uninstall, and troubleshooting guide:
+  `docs/installation.md`.
 
 ## [1.0.1] - 2026-12-05
 
