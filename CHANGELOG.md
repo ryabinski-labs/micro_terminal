@@ -13,6 +13,8 @@ Signed, notarized, stapled universal DMG published.
 - vttest menu 1 and menu 2 now match the xterm reference screens. The parser implements
   DECALN (`ESC # 8`) and DECAWM (`?7`), and `tests/vttest` carries the recorded streams and
   goldens.
+- Rendering a supplementary Unicode character (emoji-class) no longer overflows the
+  glyph-lookup stack and aborts the app.
 
 ### Changed
 
