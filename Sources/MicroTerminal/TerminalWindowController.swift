@@ -284,21 +284,26 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         var readError: Int32?
         var readSec = 0.0
         var feedSec = 0.0
+        // Durations must come from a monotonic clock: CFAbsoluteTimeGetCurrent is
+        // wall time and steps backwards on NTP corrections and sleep/wake. One
+        // negative delta made readSec < 0 and trapped the UInt64 conversion below
+        // (SIGTRAP field crash on 1.0.5). CACurrentMediaTime never goes backwards
+        // — the same source measureRedraw() uses.
         while true {
-            let t0 = CFAbsoluteTimeGetCurrent()
+            let t0 = CACurrentMediaTime()
             let n = readBuffer.withUnsafeMutableBufferPointer {
                 read(session.masterFileDescriptor, $0.baseAddress!, $0.count)
             }
-            readSec += CFAbsoluteTimeGetCurrent() - t0
+            readSec += CACurrentMediaTime() - t0
             if n > 0 {
-                let tf = CFAbsoluteTimeGetCurrent()
+                let tf = CACurrentMediaTime()
                 // The shell's output can allocate autoreleased Foundation/CoreText
                 // objects per chunk; drain them here instead of letting the run loop
                 // hold them until its next pass (memory budget, SC-005-a).
                 autoreleasepool {
                     terminal.feed(readBuffer[0..<n])
                 }
-                feedSec += CFAbsoluteTimeGetCurrent() - tf
+                feedSec += CACurrentMediaTime() - tf
                 floodBytes += n
                 gotData = true
             } else if n == 0 {
@@ -322,10 +327,10 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
                 didRecordFirstPrompt = true
                 appDelegate.recordFirstPrompt(ms: (lastOutput - appDelegate.start) * 1000)
             }
-            let tr = CFAbsoluteTimeGetCurrent()
+            let tr = CACurrentMediaTime()
             scheduleOutputRedraw()
             updateTitle()
-            floodRedrawNs += UInt64((CFAbsoluteTimeGetCurrent() - tr) * 1e9)
+            floodRedrawNs += UInt64((CACurrentMediaTime() - tr) * 1e9)
         }
         if eof {
             stopReadSource()
