@@ -85,7 +85,7 @@ SHA-256 checksum.
 | Built with | Swift 6, AppKit, CoreText, Dispatch, Apple Compression |
 | Runtime dependencies | none |
 | Memory | 39–40 MB measured for one active 900×600 window with 10,000 lines (44 MB budget) |
-| Throughput | 100 MB `cat` in 5 s or less |
+| Throughput | 100 MB `cat` in ~2 s measured (5 s guardrail) |
 | License | MIT |
 
 ## Why
@@ -114,6 +114,11 @@ Terminal.app shared-process caveat, and the measurement notes are in
 [docs/benchmarks.md](docs/benchmarks.md). The 44 MB budget is the release gate; the
 measured figure is for the reference workload, not a promise for every macOS version or
 font.
+
+`./bench/terminal-throughput.sh` runs the same warm-cache 100 MB `cat` in an 80×24 window
+for both terminals. On 2026-12-05, micro_terminal took 1.9–2.6 s (median 1.9 s) and
+Terminal.app took 4.3–6.3 s (median 4.8 s). Terminal.app varies with its own session state;
+the script opens a new window for each run and closes only that window.
 
 ## Status
 
