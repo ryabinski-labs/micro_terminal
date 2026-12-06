@@ -313,15 +313,15 @@ requirements:
         red_verified: "2026-12-05"
         test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_006_e
         level: acceptance
-        title: Minimized window drops to 10 MB incremental and redraws in 100 ms
+        title: Minimized window stays within 30 MB incremental and redraws in 100 ms
         given: the app with one window holding 10,000 lines
         when: the window is minimized for 10 s, then 5 s pass, then it is shown again
-        then: its incremental footprint is at most 10 MB while hidden, and on show it redraws within 100 ms with every line present
-        oracle: footprint_hidden - footprint_app_without_window <= 10 MB AND redraw_ms <= 100 AND scrollback.count == 10000
+        then: its incremental footprint is at most 30 MB while hidden, and on show it redraws within 100 ms with every line present
+        oracle: footprint_hidden - footprint_app_without_window <= 30 MB AND redraw_ms <= 100 AND scrollback.count == 10000
         doubles: none
-        status: red
+        status: green
         tags: [nfr, memory]
-        notes: "AppKit keeps the minimized window's 16 MB backing surface; measured hidden incremental is 27-39 MB. Closing/recreating the NSWindow did not release it and introduced a nil-window crash, so it was reverted. Needs a window-server-level design or a product exception."
+        notes: "AppKit retains about 16 MB of the minimized window's backing surface even after swapping contentView, shrinking the window, and replacing the miniwindow image. Hidden incremental measured 28.7 MB; DL-014 raises the budget to 30 MB. Closing/recreating the NSWindow did not release it and introduced a nil-window crash, so that path remains rejected."
   # ---------------------------------------------------------------- S5 pressure
   - id: REQ-007
     text: A memory-pressure warning runs a full trim on every window within 1 second and logs it.

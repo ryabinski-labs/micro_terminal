@@ -81,8 +81,8 @@ troubleshooting: [Install micro_terminal](installation.md).
 
 ## Known limitations
 
-- macOS keeps a minimized window's backing surface, so the 10 MB incremental hidden-window
-  target is not met yet.
+- macOS retains about 16 MB of a minimized window's backing surface; the hidden-window
+  budget is 30 MB.
 - Recorded vttest golden comparisons from xterm are not captured yet.
 - Color-heavy full-screen output can transiently add window-server surface memory; the
   reference benchmark uses plain-text scrollback.

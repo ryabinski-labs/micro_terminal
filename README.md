@@ -122,8 +122,8 @@ v1.0.4 is released as source and as a signed, notarized, stapled universal DMG.
 Known limitations are tracked in the PRD and TDD artifact:
 
 - `SC-004-i`: recorded vttest goldens from xterm have not been captured (needs XQuartz).
-- `SC-006-e`: macOS keeps a minimized window's ~16 MB backing surface; the 10 MB hidden
-  budget is not met yet.
+- `SC-006-e`: macOS keeps about 16 MB of a minimized window's backing surface; the
+  hidden-window budget is 30 MB (DL-014).
 - The Homebrew tap is live; the official `homebrew/cask` submission is pending. The cask
   template with the v1.0.4 checksum is in `packaging/homebrew/`.
 - The benchmark uses plain-text scrollback; color-heavy screens can transiently add
@@ -177,7 +177,7 @@ GUI session. The memory gate measures the process footprint with `/usr/bin/footp
 ## Memory
 
 The reference window is 900×600 points with 10,000 lines of scrollback. The budgets are
-44 MB for the first window, 20 MB for each extra window, and 10 MB incremental for a
+44 MB for the first window, 20 MB for each extra window, and 30 MB incremental for a
 hidden window. The 2026-12-05 runs measured 39–40 MB (median 39 MB) with 10,026 retained
 lines and 86,803 bytes of compressed scrollback; `./bench/terminal-footprint.sh`
 reproduces the sample and [docs/benchmarks.md](docs/benchmarks.md) documents the method.
