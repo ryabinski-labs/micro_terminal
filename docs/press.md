@@ -50,10 +50,10 @@ behavior with a much smaller memory profile.
 
 ## Assets
 
-- Screenshot: [`docs/screenshot.png`](screenshot.png)
-- Demo GIF: [`docs/demo.gif`](demo.gif)
-- Benchmark script: [`bench/terminal-footprint.sh`](../bench/terminal-footprint.sh)
-- App icon: [`Resources/AppIcon.icns`](../Resources/AppIcon.icns)
+- [Screenshot](screenshot.png)
+- [Demo GIF](demo.gif)
+- [Benchmark script](../bench/terminal-footprint.sh)
+- [App icon](../Resources/AppIcon.icns)
 
 ## Install
 
