@@ -22,19 +22,17 @@ struct AcceptanceTests {
     // SC-004-i vttest screens 1 and 2 match the xterm reference golden dumps in tests/vttest
     @Test
     func TestSC_004_i() throws {
-        tddRed("TDD red: SC-004-i") {
-            let dir = repoRoot.appendingPathComponent("tests/vttest")
-            let goldens = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
-                .filter { $0.hasSuffix(".golden") }.sorted()
-            #expect(!goldens.isEmpty, "no xterm golden dumps captured in tests/vttest yet")
-            for golden in goldens {
-                let name = String(golden.dropLast(".golden".count))
-                let input = try Data(contentsOf: dir.appendingPathComponent("\(name).in"))
-                let expected = try String(contentsOf: dir.appendingPathComponent(golden), encoding: .utf8)
-                let t = Terminal(cols: 80, rows: 24)
-                t.feed([UInt8](input))
-                #expect(t.visibleText.joined(separator: "\n") == expected, "\(name)")
-            }
+        let dir = repoRoot.appendingPathComponent("tests/vttest")
+        let goldens = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+            .filter { $0.hasSuffix(".golden") }.sorted()
+        #expect(!goldens.isEmpty, "no xterm golden dumps captured in tests/vttest yet")
+        for golden in goldens {
+            let name = String(golden.dropLast(".golden".count))
+            let input = try Data(contentsOf: dir.appendingPathComponent("\(name).in"))
+            let expected = try String(contentsOf: dir.appendingPathComponent(golden), encoding: .utf8)
+            let t = Terminal(cols: 80, rows: 24)
+            t.feed([UInt8](input))
+            #expect(t.visibleText.joined(separator: "\n") == expected, "\(name)")
         }
     }
 

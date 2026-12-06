@@ -54,6 +54,30 @@ The 10,026 retained lines include the visible screen and the prompt; the fixture
 when output settles. The 44 MB budget is a release gate, not a promise for every macOS
 version, font, or window server build.
 
+## Throughput
+
+`./bench/terminal-throughput.sh` runs the same warm-cache 100 MB `cat` in an 80×24 window
+for micro_terminal and Terminal.app. Both include shell and terminal backpressure; the
+file is not redirected to `/dev/null`. Terminal.app gets a new window for each run, and
+only that window is closed.
+
+Measured 2026-12-05 on the same Mac17,9:
+
+micro_terminal: 3 runs, 1.9–2.6 s (median 1.9 s).
+
+Terminal.app: 3 runs, 4.3–6.3 s (median 4.8 s).
+
+Terminal.app throughput varies with its own session and window-server state; earlier runs
+on the same machine measured 3.1–5.4 s. The slowest micro_terminal run in the scripted
+comparison (2.6 s) was faster than every Terminal.app run in that comparison (4.3–6.3 s),
+and the medians are about 2.5× apart. This is a same-machine comparison, not a
+hardware-independent claim.
+
+The 100 MB path keeps a hot scrollback ring while output is active and drops old rows
+without compressing rows the 10k cap would immediately evict. `trim()` compresses the
+retained history when output settles, which is why the idle memory result above still
+holds.
+
 ## Terminal.app comparison
 
 The PRD baseline is **257 MB physical footprint, 306 MB peak**, measured on 2026-12-05

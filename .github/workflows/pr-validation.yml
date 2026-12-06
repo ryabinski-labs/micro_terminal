@@ -36,7 +36,9 @@ jobs:
         run: swift build
 
       - name: Run unit and integration tests
-        run: swift test
+        # The memory-release test measures process-wide footprint, so keep the
+        # suite serial to avoid other suites allocating during the sample.
+        run: swift test --no-parallel
 
       - name: Build release
         run: swift build -c release

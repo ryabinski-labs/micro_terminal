@@ -85,7 +85,7 @@ SHA-256 checksum.
 | Built with | Swift 6, AppKit, CoreText, Dispatch, Apple Compression |
 | Runtime dependencies | none |
 | Memory | 39–40 MB measured for one active 900×600 window with 10,000 lines (44 MB budget) |
-| Throughput | 100 MB `cat` in 5 s or less |
+| Throughput | 100 MB `cat` in ~2 s measured (5 s guardrail) |
 | License | MIT |
 
 ## Why
@@ -115,13 +115,17 @@ Terminal.app shared-process caveat, and the measurement notes are in
 measured figure is for the reference workload, not a promise for every macOS version or
 font.
 
+`./bench/terminal-throughput.sh` runs the same warm-cache 100 MB `cat` in an 80×24 window
+for both terminals. On 2026-12-05, micro_terminal took 1.9–2.6 s (median 1.9 s) and
+Terminal.app took 4.3–6.3 s (median 4.8 s). Terminal.app varies with its own session state;
+the script opens a new window for each run and closes only that window.
+
 ## Status
 
 v1.0.4 is released as source and as a signed, notarized, stapled universal DMG.
 
 Known limitations are tracked in the PRD and TDD artifact:
 
-- `SC-004-i`: recorded vttest goldens from xterm have not been captured (needs XQuartz).
 - `SC-006-e`: macOS keeps about 16 MB of a minimized window's backing surface; the
   hidden-window budget is 30 MB (DL-014).
 - The Homebrew tap is live; the official `homebrew/cask` submission is pending. The cask
@@ -150,7 +154,7 @@ release binary, writes the app bundle and icon, and ad-hoc signs it for local us
 ## Tests
 
 ```sh
-swift test                                              # unit + integration
+swift test --no-parallel                               # unit + integration
 MICROTERM_ACCEPTANCE=1 swift test --filter AcceptanceTests --skip PerformanceTests
 MICROTERM_ACCEPTANCE=1 swift test --filter PerformanceTests   # idle machine
 ./scripts/memtest.sh                                          # CI memory gate

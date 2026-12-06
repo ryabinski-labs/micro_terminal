@@ -39,6 +39,8 @@ behavior with a much smaller memory profile.
   events. It releases caches and free pages.
 - The app uses native AppKit and CoreText. There is no Electron, no GPU stack, and no
   runtime dependency.
+- A 100 MB `cat` measured 1.9–2.6 s (median 1.9 s) in an 80×24 window, versus 4.3–6.3 s
+  for Terminal.app on the same Mac in the scripted comparison.
 - The feature set is small: login shell, 256-color and 24-bit color, alternate screen,
   bracketed paste, mouse reporting, multiple windows, find, settings, copy/paste, and
   Finder/file drag-and-drop.
@@ -83,7 +85,6 @@ troubleshooting: [Install micro_terminal](installation.md).
 
 - macOS retains about 16 MB of a minimized window's backing surface; the hidden-window
   budget is 30 MB.
-- Recorded vttest golden comparisons from xterm are not captured yet.
 - Color-heavy full-screen output can transiently add window-server surface memory; the
   reference benchmark uses plain-text scrollback.
 - The official `homebrew/cask` submission is pending. The tap is live now.
