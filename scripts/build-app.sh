@@ -42,8 +42,8 @@ cp "$REPO_ROOT/.build/release/MicroTerminal" "$APP/Contents/MacOS/micro_terminal
 chmod +x "$APP/Contents/MacOS/micro_terminal"
 cp "$REPO_ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
-APP_VERSION="${APP_VERSION:-1.0.4}"
-APP_BUILD="${APP_BUILD:-5}"
+APP_VERSION="${APP_VERSION:-1.0.5}"
+APP_BUILD="${APP_BUILD:-6}"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

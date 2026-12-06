@@ -354,10 +354,17 @@ public final class Renderer {
             let adjusted = value - 0x10000
             unichars = [UniChar(0xD800 + (adjusted >> 10)), UniChar(0xDC00 + (adjusted & 0x3FF))]
         }
-        var glyph: CGGlyph = 0
-        guard CTFontGetGlyphsForCharacters(font, &unichars, &glyph, unichars.count), glyph != 0 else {
-            return nil
+        // CTFontGetGlyphsForCharacters writes one glyph per UTF-16 code unit. A
+        // supplementary character has two code units, so a single CGGlyph output
+        // buffer overflows the stack. Give CoreText one output slot per unit.
+        var glyphs = [CGGlyph](repeating: 0, count: unichars.count)
+        let found = unichars.withUnsafeBufferPointer { chars in
+            glyphs.withUnsafeMutableBufferPointer { output in
+                CTFontGetGlyphsForCharacters(font, chars.baseAddress!,
+                                             output.baseAddress!, unichars.count)
+            }
         }
+        guard found, let glyph = glyphs.first, glyph != 0 else { return nil }
         cache[codepoint] = glyph
         return glyph
     }
@@ -369,13 +376,17 @@ public final class Renderer {
         if let g = glyph(for: codepoint, variant: variant) { return (g, variant) }
         guard let scalar = UnicodeScalar(codepoint) else { return nil }
         let string = String(Character(scalar))
-        var unichars = Array(string.utf16)
-        var g: CGGlyph = 0
+        let unichars = Array(string.utf16)
         let fallback = CTFontCreateForString(variant, string as CFString,
                                              CFRange(location: 0, length: unichars.count))
-        if CTFontGetGlyphsForCharacters(fallback, &unichars, &g, unichars.count), g != 0 {
-            return (g, fallback)
+        var glyphs = [CGGlyph](repeating: 0, count: unichars.count)
+        let found = unichars.withUnsafeBufferPointer { chars in
+            glyphs.withUnsafeMutableBufferPointer { output in
+                CTFontGetGlyphsForCharacters(fallback, chars.baseAddress!,
+                                             output.baseAddress!, unichars.count)
+            }
         }
-        return nil
+        guard found, let glyph = glyphs.first, glyph != 0 else { return nil }
+        return (glyph, fallback)
     }
 }

@@ -99,6 +99,23 @@ import Testing
         #expect(bad == 0, "\(bad) of \(expected.count) sampled cells off by more than 2")
     }
 
+    // Supplementary characters have two UTF-16 code units. The glyph lookup used to
+    // give CoreText one CGGlyph of output space, which overflowed the stack when a
+    // prompt or program printed an emoji-class character.
+    @Test
+    func TestSC_004_l() {
+        let t = Terminal(cols: 8, rows: 2)
+        t.feed("😀➜")
+        let r = Renderer(fontSize: 13)
+        let cw = Int(r.cellSize.width), ch = Int(r.cellSize.height)
+        let ctx = CGContext(data: nil, width: cw * 8, height: ch * 2, bitsPerComponent: 8,
+                            bytesPerRow: cw * 8 * 4,
+                            space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        r.draw(t, in: ctx)
+        #expect(t.text(row: 0).hasPrefix("😀"))
+    }
+
     // SC-004-k The default "SF Mono" face resolves to a real monospaced font. Missing
     // "SF Mono" used to fall back to proportional Helvetica, misaligning the grid and
     // widening the window by ~35%.

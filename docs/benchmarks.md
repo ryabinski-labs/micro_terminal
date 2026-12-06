@@ -23,7 +23,7 @@ Measured 2026-12-05 on:
 | --- | --- |
 | Mac | Mac17,9 (Apple silicon, 24 GB) |
 | macOS | 27.2.1 (26B131) |
-| Build | release, `micro_terminal 1.0.4 (5)` |
+| Build | release, `micro_terminal 1.0.5 (6)` |
 
 | Run | Footprint | Lines retained | Compressed scrollback |
 | --- | ---: | ---: | ---: |

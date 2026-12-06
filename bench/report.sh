@@ -62,7 +62,7 @@ dim = "\033[38;5;244m"
 bold = "\033[1m"
 reset = "\033[0m"
 
-show(f"{bold}{cyan}micro_terminal{reset} {dim}1.0.4{reset}", 0.18)
+show(f"{bold}{cyan}micro_terminal{reset} {dim}1.0.5{reset}", 0.18)
 show(f"{dim}one 900x600 window with 10,000 lines of scrollback{reset}", 0.22)
 show("")
 show(f"  {green}window{reset}        900 x 600")

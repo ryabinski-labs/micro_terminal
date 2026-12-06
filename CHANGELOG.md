@@ -4,6 +4,29 @@ All notable changes to micro_terminal are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.5] - 2026-12-06
+
+Signed, notarized, stapled universal DMG published.
+
+### Fixed
+
+- vttest menu 1 and menu 2 now match the xterm reference screens. The parser implements
+  DECALN (`ESC # 8`) and DECAWM (`?7`), and `tests/vttest` carries the recorded streams and
+  goldens.
+- Rendering a supplementary Unicode character (emoji-class) no longer overflows the
+  glyph-lookup stack and aborts the app.
+
+### Changed
+
+- A 100 MB `cat` measured 1.9–2.6 s (median 1.9 s) in an 80×24 window, down from about
+  3.4 s. The scrollback keeps a hot ring during output and compresses the retained history
+  on trim; printable ASCII fills the grid without a per-byte width/UTF-8 path.
+- The hidden-window budget is 30 MB, matching the measured 28.7 MB incremental cost.
+  AppKit retains about 16 MB of the minimized window surface; swapping the content view,
+  shrinking the window, and replacing the miniwindow image did not release it.
+- The unit/integration suite runs serially so the process-wide memory-release test is not
+  sampled while another suite allocates.
+
 ## [1.0.4] - 2026-12-06
 
 Signed, notarized, stapled universal DMG published.
