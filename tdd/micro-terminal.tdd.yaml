@@ -491,7 +491,7 @@ requirements:
         oracle: spctl -a -vv exit 0 AND xcrun stapler validate exit 0 AND lipo -archs == "x86_64 arm64"
         doubles: none
         status: green
-        notes: "Built 2026-12-06 with Developer ID Application: VectraSEO LLC (22VB9YF83M); notary submission 63626321-2731-4e74-ad2d-c69c5f913366 Accepted, stapled, spctl accepted, universal x86_64 arm64."
+        notes: "Built 2026-12-06 as 1.0.5 (6) with Developer ID Application: VectraSEO LLC (22VB9YF83M); notary submission 8cdf8465-b732-495d-bf82-713e649f1a14 Accepted, stapled, spctl accepted, universal x86_64 arm64."
   # ---------------------------------------------------------------- S9 windows
   - id: REQ-012
     text: Cmd-N opens a new window in the working directory the frontmost shell reported via OSC 7, else the home directory.
