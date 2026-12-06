@@ -16,8 +16,10 @@ public struct SearchResult: Sendable {
 
 /// Compressed RAM history (DL-006, REQ-009).
 ///
-/// The newest `hotLines` rows stay uncompressed; everything older is packed into
-/// sealed 64 KB blocks compressed with LZ4 through the Compression framework.
+/// Rows stay in the in-memory ring while output is active; `trim()` packs the
+/// retained rows into sealed 64 KB blocks compressed with LZ4 through the
+/// Compression framework. That keeps a burst from compressing rows that the cap
+/// would immediately evict, and gives the idle window the same compressed history.
 /// Once `capacityLines` is reached the oldest lines are evicted in whole-block
 /// units (S6: "discarded in 64 KB block units and footprint does not grow"),
 /// and every block is mmap'd and munmap'd through BlockAllocator so macOS gets
@@ -26,7 +28,6 @@ public final class Scrollback {
     public static let blockBytes = 65_536
 
     public let capacityLines: Int
-    public let hotLines: Int
 
     /// A sealed, compressed block of history.
     private struct SealedBlock {
@@ -40,7 +41,10 @@ public final class Scrollback {
     private var blocks: [SealedBlock] = []
     private var sealedLineCount = 0
 
+    /// Newest rows in arrival order. `hotStart` is the first live row; advancing it
+    /// drops old rows without shifting the whole array on every `cat` line.
     private var hot: [Line] = []
+    private var hotStart = 0
 
     private var rawBlock: UnsafeMutableRawPointer? = nil
     private var rawUsed = 0
@@ -61,9 +65,8 @@ public final class Scrollback {
     private var decodedCachePointer: UnsafeMutableRawPointer?
     private var decodedCacheLines: [Line] = []
 
-    public init(capacityLines: Int, hotLines: Int = 1_000) {
+    public init(capacityLines: Int) {
         self.capacityLines = capacityLines
-        self.hotLines = capacityLines > 0 ? min(hotLines, capacityLines) : 0
     }
 
     deinit {
@@ -71,7 +74,7 @@ public final class Scrollback {
         if let raw = rawBlock { BlockAllocator.release(raw) }
     }
 
-    public var count: Int { sealedLineCount + rawLineCount + hot.count }
+    public var count: Int { sealedLineCount + rawLineCount + liveHotCount }
 
     /// Bytes held for history: uncompressed hot rows plus compressed blocks.
     /// The open write block is working set rather than history and is not counted.
@@ -84,29 +87,41 @@ public final class Scrollback {
     /// Bytes held by uncompressed hot rows only.
     public var hotBytes: Int {
         var bytes = 0
-        for line in hot { bytes += encodedSize(of: line) }
+        for index in hotStart..<hot.count { bytes += encodedSize(of: hot[index]) }
         return bytes
+    }
+
+    private var liveHotCount: Int { hot.count - hotStart }
+
+    private func compactHot() {
+        guard hotStart > 0 else { return }
+        hot.removeFirst(hotStart)
+        hotStart = 0
     }
 
     // MARK: - Appending
 
-    /// Hot lines are evicted in batches. `removeFirst` shifts the whole array, so
-    /// evicting one line at a time costs O(hotLines) memmove+refcount churn per line
-    /// (SC-018-a: a 100 MB cat scrolled ~900k lines). Batching keeps the amortized
-    /// cost near zero; hot transiently holds `hotLines + hotBatch` rows.
+    /// Dead rows at the front of `hot` are reclaimed in batches. Advancing `hotStart`
+    /// is O(1) per line; `compactHot()` shifts the array only once per hotBatch rows,
+    /// so a 100 MB cat does not memmove the ring on every line (SC-018-a).
     private static let hotBatch = 1_024
 
     public func append(_ line: Line) {
         guard capacityLines > 0 else { return }
         hot.append(line)
-        if hot.count > hotLines + Self.hotBatch {
-            evictHotLines(count: hot.count - hotLines)
+        let live = liveHotCount
+        if live > capacityLines {
+            hotStart += live - capacityLines
+            if hotStart >= Self.hotBatch {
+                compactHot()
+            }
         }
         evictIfNeeded()
     }
 
     /// Encode the oldest `count` hot lines into the raw write block, then drop them.
     private func evictHotLines(count: Int) {
+        compactHot()
         guard count > 0, count <= hot.count else { return }
         for index in 0..<count {
             appendLine(hot[index])
@@ -130,14 +145,25 @@ public final class Scrollback {
     }
 
     private func evictIfNeeded() {
-        while count > capacityLines, !blocks.isEmpty {
-            let block = blocks.removeFirst()
-            sealedLineCount -= block.lineCount
-            if decodedCachePointer == block.pointer {
-                decodedCachePointer = nil
-                decodedCacheLines = []
+        while count > capacityLines {
+            if !blocks.isEmpty {
+                let block = blocks.removeFirst()
+                sealedLineCount -= block.lineCount
+                if decodedCachePointer == block.pointer {
+                    decodedCachePointer = nil
+                    decodedCacheLines = []
+                }
+                BlockAllocator.release(block.pointer, bytes: block.bytes)
+            } else if rawLineCount > 0 {
+                if let raw = rawBlock { BlockAllocator.release(raw) }
+                rawBlock = nil
+                rawUsed = 0
+                rawLineCount = 0
+                rawCacheValid = false
+                rawCacheLines = []
+            } else {
+                break
             }
-            BlockAllocator.release(block.pointer, bytes: block.bytes)
         }
     }
 
@@ -146,7 +172,7 @@ public final class Scrollback {
     public func line(_ index: Int) -> Line {
         guard index >= 0, index < count else { return Line() }
         if index >= sealedLineCount + rawLineCount {
-            return hot[index - sealedLineCount - rawLineCount]
+            return hot[hotStart + index - sealedLineCount - rawLineCount]
         }
         if index >= sealedLineCount {
             return rawLinesCached()[index - sealedLineCount]
@@ -208,10 +234,11 @@ public final class Scrollback {
     /// Compress every hot row into sealed blocks and release unused blocks.
     /// Content is preserved: every line reads back identical (SC-006-d).
     public func trim() {
+        compactHot()
         if !hot.isEmpty {
             evictHotLines(count: hot.count)
-            // Encoding leaves the array's capacity (hotLines + hotBatch) allocated;
-            // release it so a trimmed window holds no row storage at all (SC-006-d).
+            // Encoding leaves the array's capacity allocated; release it so a
+            // trimmed window holds no row storage at all (SC-006-d).
             hot = []
         }
         // A hidden window should hold no parsed history: drop the decode caches so
@@ -234,11 +261,13 @@ public final class Scrollback {
         all.reserveCapacity(total)
         for block in blocks { all.append(contentsOf: decodedLines(of: block)) }
         all.append(contentsOf: rawLinesCached())
+        compactHot()
         all.append(contentsOf: hot)
         for block in blocks { BlockAllocator.release(block.pointer, bytes: block.bytes) }
         blocks = []
         sealedLineCount = 0
         hot = []
+        hotStart = 0
         decodedCachePointer = nil
         decodedCacheLines = []
         if let raw = rawBlock { BlockAllocator.release(raw); rawBlock = nil; rawUsed = 0 }
@@ -246,13 +275,15 @@ public final class Scrollback {
         rawCacheValid = false
         rawCacheLines = []
         hot = Array(all.suffix(keepingNewest))
+        hotStart = 0
         return dropped
     }
 
     /// Insert a line at the very top of history (used for the critical-pressure marker,
     /// SC-008-a). The marker must survive at index 0, so this does not evict; the hot
-    /// set may transiently exceed `hotLines` by one until the next append trims it.
+    /// ring may transiently exceed the capacity by one until the next append trims it.
     public func prepend(_ line: Line) {
+        compactHot()
         hot.insert(line, at: 0)
     }
 
@@ -285,11 +316,12 @@ public final class Scrollback {
             lineNumber = scanEncoded(bytes, startLine: lineNumber, needleBytes: needleBytes,
                                      into: &result.matches)
         }
-        for (i, line) in hot.enumerated() {
+        for i in hotStart..<hot.count {
+            let line = hot[i]
             var searchFrom = line.text.startIndex
             while let range = line.text.range(of: needle, range: searchFrom..<line.text.endIndex) {
                 let column = line.text.distance(from: line.text.startIndex, to: range.lowerBound)
-                result.matches.append(SearchMatch(line: lineNumber + i, column: column))
+                result.matches.append(SearchMatch(line: lineNumber + i - hotStart, column: column))
                 searchFrom = range.upperBound
             }
         }

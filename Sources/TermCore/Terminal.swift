@@ -265,7 +265,7 @@ public final class Terminal {
                     index += 1
                 }
                 if index > start {
-                    for i in start..<index { printChar(UInt32(bytes[i])) }
+                    printASCIIRun(bytes[start..<index])
                     continue
                 }
             }
@@ -552,6 +552,43 @@ public final class Terminal {
     }
 
     // MARK: - Printing
+
+    /// Fast path for a run of printable ASCII bytes. The general `printChar`
+    /// path resolves width, insert mode and UTF-8 state for every byte; a `cat`
+    /// flood is almost entirely single-width ASCII, so filling the grid directly
+    /// removes that per-byte overhead (SC-018-a).
+    private func printASCIIRun(_ run: ArraySlice<UInt8>) {
+        var index = run.startIndex
+        while index < run.endIndex {
+            if insertMode {
+                printChar(UInt32(run[index]))
+                index += 1
+                continue
+            }
+            if pendingWrap || cursorCol >= cols {
+                if autoWrap {
+                    if pendingWrap { wrappedRows[cursorRow] = true }
+                    newline()
+                    cursorCol = 0
+                } else {
+                    cursorCol = cols - 1
+                }
+                pendingWrap = false
+            }
+            let count = min(cols - cursorCol, run.endIndex - index)
+            let base = cursorRow * cols + cursorCol
+            for offset in 0..<count {
+                grid[base + offset] = Cell(codepoint: UInt32(run[index + offset]),
+                                           styleID: currentStyleID)
+            }
+            cursorCol += count
+            index += count
+            if cursorCol >= cols {
+                cursorCol = cols - 1
+                pendingWrap = true
+            }
+        }
+    }
 
     private func printChar(_ codepoint: UInt32) {
         guard codepoint >= 0x20, codepoint != 0x7F else { return }
