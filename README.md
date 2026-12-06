@@ -46,12 +46,12 @@ brew trust --cask ryabinski-labs/tap/micro-terminal
 brew install --cask micro-terminal
 ```
 
-That installs the signed 1.0.5 release. The [install guide](docs/installation.md) covers
+That installs the signed 1.0.6 release. The [install guide](docs/installation.md) covers
 the DMG, updates, uninstalls, and troubleshooting.
 
 ## Install
 
-The signed, notarized release is [v1.0.5](https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.5).
+The signed, notarized release is [v1.0.6](https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.6).
 Detailed steps for Homebrew, the DMG, updates, uninstalls, and troubleshooting are in
 [docs/installation.md](docs/installation.md).
 
@@ -73,7 +73,7 @@ The cask installs the app, not a command in your `PATH`. Open it from Applicatio
 
 ### DMG
 
-Download [micro_terminal.dmg](https://github.com/ryabinski-labs/micro_terminal/releases/download/v1.0.5/micro_terminal.dmg),
+Download [micro_terminal.dmg](https://github.com/ryabinski-labs/micro_terminal/releases/download/v1.0.6/micro_terminal.dmg),
 open it, and drag `micro_terminal.app` to Applications. The release page also publishes the
 SHA-256 checksum.
 
@@ -122,14 +122,14 @@ the script opens a new window for each run and closes only that window.
 
 ## Status
 
-v1.0.5 is released as source and as a signed, notarized, stapled universal DMG.
+v1.0.6 is released as source and as a signed, notarized, stapled universal DMG.
 
 Known limitations are tracked in the PRD and TDD artifact:
 
 - `SC-006-e`: macOS keeps about 16 MB of a minimized window's backing surface; the
   hidden-window budget is 30 MB (DL-014).
 - The Homebrew tap is live; the official `homebrew/cask` submission is pending. The cask
-  template with the v1.0.5 checksum is in `packaging/homebrew/`.
+  template with the v1.0.6 checksum is in `packaging/homebrew/`.
 - The benchmark uses plain-text scrollback; color-heavy screens can transiently add
   window-server surface memory. See [docs/benchmarks.md](docs/benchmarks.md).
 

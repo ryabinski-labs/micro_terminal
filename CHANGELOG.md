@@ -4,6 +4,18 @@ All notable changes to micro_terminal are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [1.0.6] - 2026-12-06
+
+Signed, notarized, stapled universal DMG published.
+
+### Fixed
+
+- The terminal no longer crashes (SIGTRAP) when the system clock steps backwards — an
+  NTP/time-sync correction after sleep/wake — while PTY output is draining. The flood-path
+  diagnostics timed `read()`/`feed()` with wall-clock `CFAbsoluteTimeGetCurrent`, so a
+  backwards step made a duration negative and trapped the `UInt64` conversion. All
+  duration samples now use the monotonic `CACurrentMediaTime`.
+
 ## [1.0.5] - 2026-12-06
 
 Signed, notarized, stapled universal DMG published.
