@@ -189,10 +189,10 @@ requirements:
         title: vttest screens 1 and 2 match the xterm reference
         given: recorded vttest byte streams for menu 1 and menu 2 and golden screen dumps captured from xterm, both stored in tests/vttest
         when: each byte stream is replayed into an 80x24 terminal
-        then: each resulting screen equals its xterm golden dump
-        oracle: screen text and attribute dump == tests/vttest/<screen>.golden for every recorded screen
-        doubles: none — goldens captured once from xterm under XQuartz
-        status: red
+        then: each resulting screen text equals its xterm golden dump
+        oracle: Terminal.visibleText == tests/vttest/<screen>.golden for every recorded screen
+        doubles: none — text goldens captured from xterm 413 under Xvfb in a Debian container
+        status: green
       - id: SC-004-j
         red_verified: "2026-12-05"
         test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_004_j

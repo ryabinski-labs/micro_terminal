@@ -96,6 +96,29 @@ import Testing
         #expect(t.scrollback.count == 0)
     }
 
+    // DECALN (ESC # 8) fills the screen with E and homes the cursor. Vttest's
+    // cursor-movement screen relies on this screen-alignment pattern.
+    @Test
+    func TestSC_004_i_decaln() {
+        let t = Terminal(cols: 10, rows: 3)
+        t.feed("\(ESC)#8")
+        #expect(t.visibleText == ["EEEEEEEEEE", "EEEEEEEEEE", "EEEEEEEEEE"])
+        #expect(t.cursor == CursorPosition(row: 0, col: 0))
+    }
+
+    // DECAWM (?7) controls the xterm newline glitch. With wrap off, a full row
+    // overwrites its last cell instead of moving to the next line.
+    @Test
+    func TestSC_004_i_decawm() {
+        let t = Terminal(cols: 5, rows: 3)
+        t.feed("\(ESC)[?7h" + String(repeating: "*", count: 10))
+        #expect(t.text(row: 0) == "*****")
+        #expect(t.text(row: 1) == "*****")
+        t.feed("\(ESC)[?7l\(ESC)[3;1H" + String(repeating: "*", count: 10))
+        #expect(t.text(row: 2) == "*****")
+        #expect(t.text(row: 0) == "*****")
+    }
+
     // SC-005-c A cell is 8 bytes. Oracle: MemoryLayout<Cell>.size == 8 AND stride == 8
     @Test
     func TestSC_005_c() {

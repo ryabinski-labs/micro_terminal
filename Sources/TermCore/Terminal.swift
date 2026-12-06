@@ -29,6 +29,9 @@ public final class Terminal {
     private var cursorRow = 0
     private var cursorCol = 0
     private var pendingWrap = false
+    /// DECAWM (``?7``): xterm's newline-glitch behavior depends on this mode. With
+    /// auto-wrap off, a full row keeps overwriting its last cell instead of wrapping.
+    private var autoWrap = true
     private var wrappedRows: [Bool]
 
     private var scrollTop = 0
@@ -69,7 +72,7 @@ public final class Terminal {
     public var onResponse: (([UInt8]) -> Void)?
 
     // Parser state.
-    private enum ParserState: Equatable { case ground, escape, csi, osc, dcs, charset }
+    private enum ParserState: Equatable { case ground, escape, csi, osc, dcs, charset, hash }
     private var parserState: ParserState = .ground
     private var csiParams: [Int] = []
     private var csiCurrent = 0
@@ -280,6 +283,7 @@ public final class Terminal {
         case .csi: csiByte(b)
         case .osc: oscByte(b)
         case .dcs: dcsByte(b)
+        case .hash: hashByte(b)
         case .charset: parserState = .ground
         }
     }
@@ -344,6 +348,8 @@ public final class Terminal {
             parserState = .dcs
         case UInt8(ascii: "("), UInt8(ascii: ")"), UInt8(ascii: "*"), UInt8(ascii: "+"), UInt8(ascii: "%"):
             parserState = .charset
+        case UInt8(ascii: "#"):
+            parserState = .hash
         case UInt8(ascii: "="), UInt8(ascii: ">"):
             break // keypad modes
         case UInt8(ascii: "7"):
@@ -363,6 +369,20 @@ public final class Terminal {
         default:
             break
         }
+    }
+
+    /// ESC # 8 (DECALN): the screen-alignment pattern. Vttest's cursor-movement
+    /// screen uses it to paint the E frame before drawing the border.
+    private func hashByte(_ b: UInt8) {
+        parserState = .ground
+        guard b == UInt8(ascii: "8") else { return }
+        for row in 0..<rows {
+            for col in 0..<cols {
+                grid[row * cols + col] = Cell(codepoint: 0x45, styleID: 0)
+            }
+            wrappedRows[row] = false
+        }
+        moveHome()
     }
 
     private func resetCSI() {
@@ -537,10 +557,16 @@ public final class Terminal {
         guard codepoint >= 0x20, codepoint != 0x7F else { return }
         let width = Self.width(of: codepoint)
         if pendingWrap || cursorCol + width > cols {
-            if pendingWrap { wrappedRows[cursorRow] = true }
-            newline()
-            cursorCol = 0
-            pendingWrap = false
+            if autoWrap {
+                if pendingWrap { wrappedRows[cursorRow] = true }
+                newline()
+                cursorCol = 0
+                pendingWrap = false
+            } else {
+                // DECAWM off: overwrite the last cell instead of wrapping.
+                cursorCol = max(0, cols - width)
+                pendingWrap = false
+            }
         }
         if insertMode {
             var col = cols - 1
@@ -919,6 +945,8 @@ public final class Terminal {
             case 6:
                 originMode = set
                 moveHome()
+            case 7:
+                autoWrap = set
             case 25: cursorVisible = set
             case 1000: mouseMode = set ? .click : (mouseMode == .click ? .off : mouseMode)
             case 1002: mouseMode = set ? .drag : (mouseMode == .drag ? .off : mouseMode)
@@ -1053,6 +1081,7 @@ public final class Terminal {
         cursorRow = 0
         cursorCol = 0
         pendingWrap = false
+        autoWrap = true
         scrollTop = 0
         scrollBottom = rows - 1
         originMode = false
