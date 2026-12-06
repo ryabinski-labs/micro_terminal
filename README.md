@@ -11,7 +11,7 @@ design constraint.
 **Problem:** a terminal that is always open should not hold hundreds of megabytes of
 inactive scrollback and graphics.
 
-![micro_terminal showing a small shell session](docs/screenshot.png)
+![micro_terminal benchmark: 40 MB with 10,000 lines of scrollback](docs/screenshot.png)
 
 ## Who it's for
 
@@ -84,7 +84,7 @@ copy first. The official `homebrew/cask` submission follows.
 | Platform | macOS 14 Sonoma or newer |
 | Built with | Swift 6, AppKit, CoreText, Dispatch, Apple Compression |
 | Runtime dependencies | none |
-| Memory | 44 MB for one active 900×600 window with 10,000 lines of history |
+| Memory | 39–40 MB measured for one active 900×600 window with 10,000 lines (44 MB budget) |
 | Throughput | 100 MB `cat` in 5 s or less |
 | License | MIT |
 
@@ -95,6 +95,26 @@ machine. `micro_terminal` keeps the feature set small and manages memory explici
 10,000 lines of compressed scrollback, hot rows compressed as output settles, hidden
 windows trimmed, and glyph/color caches dropped when they are not needed.
 
+## Benchmarks
+
+One 900×600 window, 10,000 lines from the `ls -laR /usr` fixture, sampled 5 seconds after
+output stops with `/usr/bin/footprint` on a Mac17,9 (macOS 27.2.1, arm64):
+
+| Run | Footprint | Lines retained | Compressed scrollback |
+| --- | ---: | ---: | ---: |
+| 1 | 39 MB | 10,026 | 86,803 bytes |
+| 2 | 40 MB | 10,026 | 86,803 bytes |
+| 3 | 39 MB | 10,026 | 86,803 bytes |
+| **Median** | **39 MB** | **10,026** | **86,803 bytes** |
+
+![benchmark demo](docs/demo.gif)
+
+Reproduce it with `./bench/terminal-footprint.sh`. The method, the raw output, the
+Terminal.app shared-process caveat, and the measurement notes are in
+[docs/benchmarks.md](docs/benchmarks.md). The 44 MB budget is the release gate; the
+measured figure is for the reference workload, not a promise for every macOS version or
+font.
+
 ## Status
 
 **v1.0.4 is released** as source and as a signed, notarized, stapled universal DMG.
@@ -104,8 +124,10 @@ Known limitations are tracked in the PRD and TDD artifact:
 - `SC-004-i`: recorded vttest goldens from xterm have not been captured (needs XQuartz).
 - `SC-006-e`: macOS keeps a minimized window's ~16 MB backing surface; the 10 MB hidden
   budget is not met yet.
-- The Homebrew cask submission is pending; the cask template with the v1.0.4 checksum is
-  in `packaging/homebrew/`.
+- The Homebrew tap is live; the official `homebrew/cask` submission is pending. The cask
+  template with the v1.0.4 checksum is in `packaging/homebrew/`.
+- The benchmark uses plain-text scrollback; color-heavy screens can transiently add
+  window-server surface memory. See [docs/benchmarks.md](docs/benchmarks.md).
 
 ## Build and run
 
@@ -151,10 +173,13 @@ GUI session. The memory gate measures the process footprint with `/usr/bin/footp
 
 The reference window is 900×600 points with 10,000 lines of scrollback. The budgets are
 44 MB for the first window, 20 MB for each extra window, and 10 MB incremental for a
-hidden window. Trimming runs when a window is hidden for 10 s, when the app is inactive
-for 60 s, when a visible window has been idle for 120 s, and on memory-pressure events.
-Scrollback stays in RAM in 64 KB blocks allocated with `mmap` and released with
-`madvise`; it is never written to disk.
+hidden window. The 2026-12-05 runs measured 39–40 MB (median 39 MB) with 10,026 retained
+lines and 86,803 bytes of compressed scrollback; `./bench/terminal-footprint.sh`
+reproduces the sample and [docs/benchmarks.md](docs/benchmarks.md) documents the method.
+Trimming runs when a window is hidden for 10 s, when the app is inactive for 60 s, when a
+visible window has been idle for 120 s, and on memory-pressure events. Scrollback stays in
+RAM in 64 KB blocks allocated with `mmap` and released with `madvise`; it is never written
+to disk.
 
 ## Architecture
 
