@@ -485,12 +485,13 @@ requirements:
         test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_011_a
         level: acceptance
         title: Release DMG passes Gatekeeper and is universal
-        given: the DMG produced by the release workflow at build/micro_terminal.dmg
+        given: the signed, notarized, stapled DMG at build/micro_terminal.dmg
         when: Gatekeeper and stapler checks run and the app binary architectures are listed
         then: both checks pass and the binary contains arm64 and x86_64
         oracle: spctl -a -vv exit 0 AND xcrun stapler validate exit 0 AND lipo -archs == "x86_64 arm64"
         doubles: none
-        status: red
+        status: green
+        notes: "Built 2026-12-06 with Developer ID Application: VectraSEO LLC (22VB9YF83M); notary submission 63626321-2731-4e74-ad2d-c69c5f913366 Accepted, stapled, spctl accepted, universal x86_64 arm64."
   # ---------------------------------------------------------------- S9 windows
   - id: REQ-012
     text: Cmd-N opens a new window in the working directory the frontmost shell reported via OSC 7, else the home directory.

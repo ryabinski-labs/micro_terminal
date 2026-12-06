@@ -54,6 +54,14 @@ NOTARY_PROFILE=micro_terminal-notary \
 7. Update `packaging/homebrew/micro-terminal.rb` with the DMG SHA-256 and submit the cask
    to `homebrew/cask`.
 
+## v1.0.4 note
+
+The first signed release (v1.0.4) was built locally with
+`Developer ID Application: VectraSEO LLC (22VB9YF83M)` and an App Store Connect API key
+notary profile, because the CI signing secrets were not yet configured. The tag was
+created while the Release workflow was disabled; the workflow remains available for
+later tags once the secrets above are configured.
+
 ## Local unsigned DMG
 
 `./scripts/make-dmg.sh --universal` without `CODESIGN_IDENTITY` produces
