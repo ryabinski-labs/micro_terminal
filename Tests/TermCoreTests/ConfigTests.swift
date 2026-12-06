@@ -103,7 +103,7 @@ import Testing
     // give CoreText one CGGlyph of output space, which overflowed the stack when a
     // prompt or program printed an emoji-class character.
     @Test
-    func TestSupplementaryGlyphRenders() {
+    func TestSC_004_l() {
         let t = Terminal(cols: 8, rows: 2)
         t.feed("😀➜")
         let r = Renderer(fontSize: 13)

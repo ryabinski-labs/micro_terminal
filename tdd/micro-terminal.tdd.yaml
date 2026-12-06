@@ -214,6 +214,16 @@ requirements:
         oracle: advance(M) == advance(i) AND cellSize.width == round(advance(M))
         doubles: none
         status: green
+      - id: SC-004-l
+        test_ref: Tests/TermCoreTests/ConfigTests.swift::TestSC_004_l
+        level: integration
+        title: Supplementary glyphs render without a stack overflow
+        given: a terminal containing an emoji and an arrow glyph
+        when: the renderer draws the grid into an RGBA bitmap
+        then: the draw completes and the text is retained
+        oracle: draw returns without aborting AND text(row 0) starts with the emoji
+        doubles: none — real CoreGraphics bitmap context
+        status: green
   # ---------------------------------------------------------------- S3 budget
   - id: REQ-005
     text: One active 900x600 window with 10,000 lines of scrollback stays at or below 44 MB footprint; each additional such window adds at most 20 MB.

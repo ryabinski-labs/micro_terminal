@@ -185,6 +185,15 @@
 - **Test doubles:** none
 - **Test:** `Tests/TermCoreTests/ConfigTests.swift::TestSC_004_k`
 
+#### SC-004-l — Supplementary glyphs render without a stack overflow  `integration` `green`
+
+- **Given** a terminal containing an emoji and an arrow glyph
+- **When** the renderer draws the grid into an RGBA bitmap
+- **Then** the draw completes and the text is retained
+- **Oracle:** draw returns without aborting AND text(row 0) starts with the emoji
+- **Test doubles:** none — real CoreGraphics bitmap context
+- **Test:** `Tests/TermCoreTests/ConfigTests.swift::TestSC_004_l`
+
 ### REQ-005 — One active 900x600 window with 10,000 lines of scrollback stays at or below 44 MB footprint; each additional such window adds at most 20 MB.
 
 **Priority:** P0 · **Type:** non-functional · **PRD:** §5 S3; §13 memory bullets 1-2; DL-005; DL-012
