@@ -333,6 +333,35 @@ struct AcceptanceTests {
         #expect(recorded == image.path)
     }
 
+    // SC-026-e Exercise the real pasteboard extraction used by a Finder drag, and
+    // confirm the view is registered for public.file-url.
+    @Test
+    func TestSC_026_e() throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("microterm-drop-pb-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let image = dir.appendingPathComponent("image drop.png")
+        let marker = dir.appendingPathComponent("dropped-path.txt")
+        let script = "#!/bin/sh\nprintf '%s' \"$0\" > \"\(marker.path)\"\n"
+        try script.write(to: image, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: image.path)
+
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "drop_pasteboard", "window": 0, "paths": [image.path]],
+            ["op": "run", "window": 0, "command": ""],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "dropped"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["dropped"] != nil }
+        #expect(report?.marks?["dropped"]?.drag_types?.contains("public.file-url") == true)
+        let recorded = (try? String(contentsOf: marker, encoding: .utf8)) ?? ""
+        #expect(recorded == image.path)
+    }
+
     // SC-022-a Shell exit must not crash the app. Regression: libdispatch "Release of a
     // suspended object" when the suspended read source was cancelled on EOF. Oracle: the
     // app writes the "survived" mark after the shell exits.

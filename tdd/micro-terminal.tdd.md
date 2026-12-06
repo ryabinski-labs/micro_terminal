@@ -9,10 +9,10 @@
 
 | Level | Scenarios | red | green | blocked | obsolete |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| unit | 59 | 0 | 59 | 0 | 0 |
+| unit | 60 | 0 | 60 | 0 | 0 |
 | integration | 5 | 0 | 5 | 0 | 0 |
-| acceptance | 20 | 3 | 17 | 0 | 0 |
-| **total** | **84** | 3 | 81 | 0 | 0 |
+| acceptance | 21 | 3 | 18 | 0 | 0 |
+| **total** | **86** | 3 | 83 | 0 | 0 |
 
 ## Non-goals
 
@@ -884,3 +884,25 @@
 - **Oracle:** the marker file equals the image path
 - **Test doubles:** app drop hook (the same insertion path as performDragOperation); the pasteboard extraction is not exercised
 - **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_026_d`
+
+### REQ-027 — Selection and find highlights align with the grid row even when the inset height has a remainder below one cell height.
+
+**Priority:** P0 · **Type:** functional · **PRD:** §6 selection; regression 2026-12-05 (copy correct, blue highlight one row above)
+
+#### SC-027-a — Highlight height uses the bottom-aligned grid height  `unit` `green`
+
+- **Given** a 30-row grid of 13 px cells in a 401 px inset, and a 35-row grid of 16 px cells in 560 px
+- **When** the highlight row y is computed
+- **Then** it uses min(rows * cellHeight, insetHeight); the 401 px case is 390, not 401
+- **Oracle:** gridHeight(30,13,401) == 390 AND rowY(1,13,390) == 364
+- **Test doubles:** none — pure function
+- **Test:** `Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_027_a`
+
+#### SC-026-e — A real pasteboard file URL is extracted and inserted  `acceptance` `green`
+
+- **Given** the built app with the view registered for public.file-url
+- **When** the harness writes a file URL to an NSPasteboard and calls the same acceptDrop path
+- **Then** the view reports public.file-url registration and the shell receives the exact path
+- **Oracle:** drag_types contains "public.file-url" AND the marker equals the image path
+- **Test doubles:** none — real pasteboard, real app shell; NSDraggingInfo itself is not constructed
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_026_e`

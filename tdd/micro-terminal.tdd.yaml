@@ -1096,3 +1096,32 @@ requirements:
         doubles: app drop hook (the same insertion path as performDragOperation); the pasteboard extraction is not exercised
         status: green
         notes: "The test hook bypasses NSDraggingInfo; it verifies the shell insertion and quoting that performDragOperation calls."
+  # ---------------------------------------------------------------- S6/S7 selection highlight
+  - id: REQ-027
+    text: Selection and find highlights align with the grid row even when the inset height has a remainder below one cell height.
+    priority: P0
+    type: functional
+    prd_ref: "§6 selection; regression 2026-12-05 (copy correct, blue highlight one row above)"
+    scenarios:
+      - id: SC-027-a
+        test_ref: Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_027_a
+        level: unit
+        title: Highlight height uses the bottom-aligned grid height
+        given: a 30-row grid of 13 px cells in a 401 px inset, and a 35-row grid of 16 px cells in 560 px
+        when: the highlight row y is computed
+        then: it uses min(rows * cellHeight, insetHeight); the 401 px case is 390, not 401
+        oracle: gridHeight(30,13,401) == 390 AND rowY(1,13,390) == 364
+        doubles: none — pure function
+        status: green
+        notes: "Reported in UAT: Cmd-C copied the correct row while the blue band drew one row above with Monaco 9 in a restored 496x437 window."
+      - id: SC-026-e
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_026_e
+        level: acceptance
+        title: A real pasteboard file URL is extracted and inserted
+        given: the built app with the view registered for public.file-url
+        when: the harness writes a file URL to an NSPasteboard and calls the same acceptDrop path
+        then: the view reports public.file-url registration and the shell receives the exact path
+        oracle: drag_types contains "public.file-url" AND the marker equals the image path
+        doubles: none — real pasteboard, real app shell; NSDraggingInfo itself is not constructed
+        status: green
+        notes: "This is the regression test for the 1.0.2-1.0.3 live drag failure: the view had never called registerForDraggedTypes, so Finder drops were rejected before the drop code ran."

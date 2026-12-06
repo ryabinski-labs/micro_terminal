@@ -118,7 +118,20 @@ import Testing
         #expect(SelectionGeometry.wordRange(in: "   ", atColumn: 1) == nil)
     }
 
-    // SC-025-c Triple-click line range trims trailing spaces.
+    // SC-027-a The selection highlight uses the grid's bottom-aligned height, not the
+    // full inset height, when a restored window leaves a remainder. Copy was already
+    // correct; this is the blue highlight one row above the selected text.
+    @Test
+    func TestSC_027_a() {
+        #expect(SelectionGeometry.gridHeight(rows: 30, cellHeight: 13, canvasHeight: 401) == 390)
+        #expect(SelectionGeometry.rowY(row: 1, cellHeight: 13, gridHeight: 390) == 364)
+        // The old highlight used the full 401 height: 11 px too high, nearly a row.
+        #expect(SelectionGeometry.rowY(row: 1, cellHeight: 13, gridHeight: 401) == 375)
+        #expect(SelectionGeometry.gridHeight(rows: 35, cellHeight: 16, canvasHeight: 560) == 560)
+        #expect(SelectionGeometry.rowY(row: 1, cellHeight: 16, gridHeight: 560) == 528)
+    }
+
+    // SC-025-c Triple-click line ranges trim trailing spaces.
     @Test
     func TestSC_025_c() {
         #expect(SelectionGeometry.lineRange(in: "line   ") == 0..<4)

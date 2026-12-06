@@ -6,6 +6,16 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Finder drag-and-drop now registers `public.file-url` (and image pasteboard types) on
+  the terminal view; the previous build never registered dragged types, so the window
+  rejected every Finder drop.
+- A browser image is written to a temporary PNG only on drop, not on every drag update.
+- The blue selection and find highlights now use the grid's bottom-aligned height, so
+  they stay on the selected row when a restored window's height is not an exact multiple
+  of the cell height. Copy was already correct.
+
 ### Added
 
 - Drag a file or image onto a terminal window to insert its shell-escaped absolute path.
