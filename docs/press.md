@@ -39,6 +39,8 @@ behavior with a much smaller memory profile.
   events. It releases caches and free pages.
 - The app uses native AppKit and CoreText. There is no Electron, no GPU stack, and no
   runtime dependency.
+- A 100 MB `cat` measured 1.9–2.6 s (median 1.9 s) in an 80×24 window, versus 4.3–6.3 s
+  for Terminal.app on the same Mac in the scripted comparison.
 - The feature set is small: login shell, 256-color and 24-bit color, alternate screen,
   bracketed paste, mouse reporting, multiple windows, find, settings, copy/paste, and
   Finder/file drag-and-drop.

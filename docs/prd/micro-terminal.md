@@ -191,6 +191,7 @@ No telemetry leaves the machine. Measurement is local and in CI.
 | DL-011 | acceptance | Which stories are release-blocking (P0)? | A. S1 to S8 as proposed (recommended) B. Promote Cmd-N windows S9 C. Promote Find S10 and Settings S11 D. Demote signed DMG S8 to P1 | A, B, C: P0 is S1 to S11; S12 blur stays P1; S13 CI gate stays P2 | §5 |
 | DL-012 | non_functional | Reassess the first-window memory budget after implementation: a visible 900x600 Retina window with 10,000 lines measures ~42 MB, and its backing surface is ~16-18 MB. | A. Raise the first-window budget to 44 MB (recommended) B. Keep 40 MB and exclude blur per R-002 C. Keep 40 MB and shrink the reference window | A | §3, §5 S3/S12, §13 |
 | DL-013 | non_functional | Reassess the 100 MB `cat` throughput guardrail after full-suite runs read 4.3-4.5 s (app feed time ~3.3 s) against a 4 s target. | A. Raise the guardrail to 5 s (recommended) B. Keep 4 s and refactor the screen scroll to a row ring buffer C. Drop the throughput guardrail | A | §3, §13 |
+| DL-015 | non_functional | The 100 MB `cat` path compressed every row that left the hot window, including the ~1.28 million rows that the 10k cap immediately discarded. This put feed at ~40 MB/s and made the terminal slower than Terminal.app on the same file. | A. Keep the newest rows in a hot ring, drop old rows without compression, and compress the retained history on trim (recommended) B. Keep 1k hot rows and accept the slower flood C. Compress in larger batches | A | §3, §12, §13 |
 
 ## Coverage
 

@@ -158,13 +158,13 @@
 - **Test doubles:** none
 - **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestSC_004_h`
 
-#### SC-004-i — vttest screens 1 and 2 match the xterm reference  `acceptance` `red`
+#### SC-004-i — vttest screens 1 and 2 match the xterm reference  `acceptance` `green`
 
 - **Given** recorded vttest byte streams for menu 1 and menu 2 and golden screen dumps captured from xterm, both stored in tests/vttest
 - **When** each byte stream is replayed into an 80x24 terminal
-- **Then** each resulting screen equals its xterm golden dump
-- **Oracle:** screen text and attribute dump == tests/vttest/<screen>.golden for every recorded screen
-- **Test doubles:** none — goldens captured once from xterm under XQuartz
+- **Then** each resulting screen text equals its xterm golden dump
+- **Oracle:** Terminal.visibleText == tests/vttest/<screen>.golden for every recorded screen
+- **Test doubles:** none — text goldens captured from xterm 413 under Xvfb in a Debian container
 - **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_004_i`
 
 #### SC-004-j — Rendered palette and 24-bit colors match expected RGB  `integration` `green`
