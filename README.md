@@ -8,8 +8,10 @@ Terminal.app: login shell, 256-color and 24-bit color, alternate screen, bracket
 multiple windows, find, settings, and copy/paste. It treats memory as its primary design
 constraint.
 
-A terminal that is always open should not hold hundreds of megabytes of inactive
-scrollback and graphics.
+The problem is a terminal that is always open holding hundreds of megabytes of inactive
+scrollback and graphics. The outcome is a small native terminal that behaves like
+Terminal.app for everyday work while compressing history and releasing memory when windows
+are idle or hidden.
 
 ![micro_terminal benchmark: 40 MB with 10,000 lines of scrollback](docs/screenshot.png)
 
@@ -35,6 +37,17 @@ while compressing history and giving memory back when windows are idle or hidden
 - You need tabs, split panes, inline images, font ligatures, plugins, a scripting API, or
   an in-app auto-updater. These are explicit non-goals.
 - You need Linux or Windows support, or a disk-backed unlimited scrollback.
+
+## Quick start
+
+```sh
+brew tap ryabinski-labs/tap
+brew trust --cask ryabinski-labs/tap/micro-terminal
+brew install --cask micro-terminal
+```
+
+That installs the signed 1.0.4 release. The [install guide](docs/installation.md) covers
+the DMG, updates, uninstalls, and troubleshooting.
 
 ## Install
 
@@ -124,6 +137,8 @@ covered in [Install](#install).
 Requirements: macOS 14+, Xcode 16+ (Swift 6), and the Xcode command-line tools.
 
 ```sh
+git clone https://github.com/ryabinski-labs/micro_terminal.git
+cd micro_terminal
 swift build -c release
 ./scripts/build-app.sh
 open build/micro_terminal.app
