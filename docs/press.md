@@ -1,6 +1,6 @@
 # Press kit
 
-Facts, links, and images for writing about micro_terminal 1.0.5.
+Facts, links, and images for writing about micro_terminal 1.0.6.
 
 ## What it is
 
@@ -8,7 +8,7 @@ micro_terminal is an MIT-licensed, native macOS terminal written in Swift and Ap
 is for people on 8–24 GB Macs who keep a terminal open all day and want Terminal.app
 behavior without Terminal.app's footprint.
 
-- Version: 1.0.5, released 2026-12-06
+- Version: 1.0.6, released 2026-12-06
 - Platform: macOS 14 Sonoma or newer; universal (Apple silicon and Intel)
 - Distribution: signed, notarized, stapled DMG and a Homebrew tap
 - License: MIT
@@ -48,7 +48,7 @@ behavior with a much smaller memory profile.
 ## Links
 
 - Repository: https://github.com/ryabinski-labs/micro_terminal
-- Release: https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.5
+- Release: https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.6
 - Homebrew tap: https://github.com/ryabinski-labs/homebrew-tap
 - Benchmark method and raw output: https://github.com/ryabinski-labs/micro_terminal/blob/main/docs/benchmarks.md
 - Issues: https://github.com/ryabinski-labs/micro_terminal/issues

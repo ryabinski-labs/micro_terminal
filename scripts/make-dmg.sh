@@ -7,7 +7,7 @@
 #   CODESIGN_IDENTITY    "Developer ID Application: Name (TEAMID)"
 #   NOTARY_PROFILE       a `xcrun notarytool store-credentials` profile name
 #   or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD
-#   APP_VERSION / APP_BUILD   bundle version (defaults 1.0.5 / 6)
+#   APP_VERSION / APP_BUILD   bundle version (defaults 1.0.6 / 7)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
