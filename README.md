@@ -63,8 +63,19 @@ open build/micro_terminal.app
 **Download the signed, notarized DMG:** [v1.0.4](https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.4).
 Open the DMG and drag `micro_terminal.app` to Applications.
 
-`build/micro_terminal.app` is the runnable app when building from source. A Homebrew cask
-submission follows the signed release.
+### Homebrew (tap)
+
+```sh
+brew tap ryabinski-labs/tap
+brew trust --cask ryabinski-labs/tap/micro-terminal
+brew install --cask micro-terminal
+```
+
+Homebrew requires trusting third-party taps. If a manually installed copy is already in
+`/Applications`, use `brew install --cask --force micro-terminal` or remove the manual
+copy first. The official `homebrew/cask` submission follows.
+
+`build/micro_terminal.app` is the runnable app when building from source.
 
 ## At a glance
 
