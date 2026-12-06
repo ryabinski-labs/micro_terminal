@@ -23,6 +23,10 @@ Signed, notarized, stapled universal DMG published.
 - Drag a file or image onto a terminal window to insert its shell-escaped absolute path.
   Files from Finder keep their path; image data dragged from a browser is saved as a
   temporary PNG first. Multiple files are space-separated.
+- Reproducible memory benchmark (`bench/terminal-footprint.sh`) and launch assets:
+  `docs/benchmarks.md`, `docs/press.md`, screenshot, and demo GIF.
+- Detailed installation, update, uninstall, and troubleshooting guide:
+  `docs/installation.md`.
 
 ## [1.0.1] - 2026-12-05
 
