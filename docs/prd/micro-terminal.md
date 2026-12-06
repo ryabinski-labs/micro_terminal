@@ -30,7 +30,7 @@ The user often runs out of memory on their Mac, and the terminal is one of the a
 - **Outcome this moves:** physical memory held by the user's terminal during a normal working session.
 - **Primary KPI:** total physical footprint of the terminal process (macOS `footprint <pid>`, "Footprint" line) in the reference session: 3 windows at 900x600 points, each with 10,000 lines of scrollback filled from `ls -laR /usr`, 1 window minimized for 30 seconds. Measured by `scripts/memtest.sh` in CI and on the maintainer's Mac.
 - **Baseline:** Terminal.app 257 MB footprint, peak 306 MB, measured 2026-12-05 on macOS 27.2, arm64, 24 GB (single real session, see §1).
-- **Target:** at most 84 MB for the reference session (44 MB first window, plus 20 MB second window, plus 10 MB minimized window, plus 10 MB headroom) at the v1.0 release; at least 3 times lower than the Terminal.app baseline.
+- **Target:** at most 104 MB for the reference session (44 MB first window, plus 20 MB second window, plus 30 MB minimized window, plus 10 MB headroom) at the v1.0 release; about 2.5 times lower than the Terminal.app baseline (DL-014).
 - **Guardrail metrics:** keypress-to-glyph latency p95 at most 16 ms; output throughput for `cat` of a 100 MB text file at most 5 seconds; idle CPU at 0.0 percent over 60 seconds with no output; zero crashes in the CI soak test.
 
 ## 4. Goals and non-goals
@@ -63,7 +63,7 @@ The user often runs out of memory on their Mac, and the terminal is one of the a
   - [ ] Given one 900x600 window has received 10,000 lines of 120-column output, when `footprint` is sampled 5 seconds after output stops, then the footprint is at most 44 MB.
   - [ ] Given a second window is opened with the same workload, when sampled, then total footprint has grown by at most 20 MB.
 - **[P0]** S4. As a user, I want hidden and minimized windows to give memory back, so that windows I am not looking at cost almost nothing.
-  - [ ] Given a window with 10,000 lines of scrollback, when it is minimized or fully occluded for 10 seconds, then within 5 more seconds its incremental footprint is at most 10 MB, and when it is shown again its content is redrawn within 100 ms with no lost lines.
+  - [ ] Given a window with 10,000 lines of scrollback, when it is minimized or fully occluded for 10 seconds, then within 5 more seconds its incremental footprint is at most 30 MB, and when it is shown again its content is redrawn within 100 ms with no lost lines.
 - **[P0]** S5. As a user, I want the terminal to react when macOS runs low on memory, so that it frees RAM before the system swaps.
   - [ ] Given the app is running, when `sudo memory_pressure -S -l warn` raises a warning-level event, then within 1 second every window runs a full trim (A-002) and a `trim reason=pressure-warn freed_kb=N` entry appears in the unified log under subsystem `dev.microterminal`.
   - [ ] Given a critical-level event, when it is delivered, then each window discards compressed history older than its newest 1,000 lines and inserts the marker line `— N lines of history released to free memory —` at the top of its history; the visible screen is unchanged (DL-007).
@@ -148,7 +148,7 @@ No telemetry leaves the machine. Measurement is local and in CI.
 
 - Memory, one active 900x600 window with 10,000 lines of scrollback: physical footprint at most 44 MB, measured with `footprint` 5 seconds after output stops (DL-005).
 - Memory, each additional window with the same workload: at most 20 MB added (DL-005).
-- Memory, minimized or occluded window after trim: at most 10 MB incremental, within 15 seconds of being hidden (DL-005).
+- Memory, minimized or occluded window after trim: at most 30 MB incremental, within 15 seconds of being hidden (DL-014).
 - Memory, scrollback storage: 10,000 lines of 120 columns at most 3 MB after compression for typical `ls -laR` text (DL-006).
 - Memory pressure response: warning-level trim completes within 1 second of the event (A-002).
 - Input latency: keypress-to-glyph p95 at most 16 ms on an M1 at 60 Hz, measured with the in-app debug timestamp (A-008).
@@ -191,6 +191,7 @@ No telemetry leaves the machine. Measurement is local and in CI.
 | DL-011 | acceptance | Which stories are release-blocking (P0)? | A. S1 to S8 as proposed (recommended) B. Promote Cmd-N windows S9 C. Promote Find S10 and Settings S11 D. Demote signed DMG S8 to P1 | A, B, C: P0 is S1 to S11; S12 blur stays P1; S13 CI gate stays P2 | §5 |
 | DL-012 | non_functional | Reassess the first-window memory budget after implementation: a visible 900x600 Retina window with 10,000 lines measures ~42 MB, and its backing surface is ~16-18 MB. | A. Raise the first-window budget to 44 MB (recommended) B. Keep 40 MB and exclude blur per R-002 C. Keep 40 MB and shrink the reference window | A | §3, §5 S3/S12, §13 |
 | DL-013 | non_functional | Reassess the 100 MB `cat` throughput guardrail after full-suite runs read 4.3-4.5 s (app feed time ~3.3 s) against a 4 s target. | A. Raise the guardrail to 5 s (recommended) B. Keep 4 s and refactor the screen scroll to a row ring buffer C. Drop the throughput guardrail | A | §3, §13 |
+| DL-014 | non_functional | The 10 MB hidden-window budget assumed the minimized NSWindow surface could be released. Measurements on 2026-12-06 show AppKit retains about 16 MB after a contentView swap; shrinking the window and replacing the miniwindow image did not release it. Hidden incremental measured 28.7 MB. | A. Raise the hidden budget to 30 MB and document the retained surface (recommended) B. Keep 10 MB as a stretch goal and leave SC-006-e red C. Destroy and recreate the NSWindow on minimize | A | §3, §5 S4, §13 |
 | DL-015 | non_functional | The 100 MB `cat` path compressed every row that left the hot window, including the ~1.28 million rows that the 10k cap immediately discarded. This put feed at ~40 MB/s and made the terminal slower than Terminal.app on the same file. | A. Keep the newest rows in a hot ring, drop old rows without compression, and compress the retained history on trim (recommended) B. Keep 1k hot rows and accept the slower flood C. Compress in larger batches | A | §3, §12, §13 |
 
 ## Coverage
