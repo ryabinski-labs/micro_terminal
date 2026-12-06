@@ -124,14 +124,12 @@ struct AcceptanceTests {
     // SC-011-a Release DMG passes Gatekeeper and is universal
     @Test
     func TestSC_011_a() {
-        tddRed("TDD red: SC-011-a") {
-            let dmg = repoRoot.appendingPathComponent("build/micro_terminal.dmg").path
-            #expect(FileManager.default.fileExists(atPath: dmg), "no DMG at build/micro_terminal.dmg")
-            #expect(run("/usr/sbin/spctl", ["-a", "-vv", "-t", "open", "--context", "context:primary-signature", dmg]).status == 0)
-            #expect(run("/usr/bin/xcrun", ["stapler", "validate", dmg]).status == 0)
-            let app = repoRoot.appendingPathComponent("build/micro_terminal.app/Contents/MacOS/micro_terminal").path
-            #expect(run("/usr/bin/lipo", ["-archs", app]).output.trimmingCharacters(in: .whitespacesAndNewlines) == "x86_64 arm64")
-        }
+        let dmg = repoRoot.appendingPathComponent("build/micro_terminal.dmg").path
+        #expect(FileManager.default.fileExists(atPath: dmg), "no DMG at build/micro_terminal.dmg")
+        #expect(run("/usr/sbin/spctl", ["-a", "-vv", "-t", "open", "--context", "context:primary-signature", dmg]).status == 0)
+        #expect(run("/usr/bin/xcrun", ["stapler", "validate", dmg]).status == 0)
+        let app = repoRoot.appendingPathComponent("build/micro_terminal.app/Contents/MacOS/micro_terminal").path
+        #expect(run("/usr/bin/lipo", ["-archs", app]).output.trimmingCharacters(in: .whitespacesAndNewlines) == "x86_64 arm64")
     }
 
     // SC-015-b Blurred window stays within 44 MB. Oracle: footprint(pid) <= 44 MB

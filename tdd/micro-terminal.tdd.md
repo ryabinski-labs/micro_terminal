@@ -11,8 +11,8 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | unit | 60 | 0 | 60 | 0 | 0 |
 | integration | 5 | 0 | 5 | 0 | 0 |
-| acceptance | 21 | 3 | 18 | 0 | 0 |
-| **total** | **86** | 3 | 83 | 0 | 0 |
+| acceptance | 21 | 2 | 19 | 0 | 0 |
+| **total** | **86** | 2 | 84 | 0 | 0 |
 
 ## Non-goals
 
@@ -384,9 +384,9 @@
 
 **Priority:** P0 · **Type:** constraint · **PRD:** §5 S8; DL-010
 
-#### SC-011-a — Release DMG passes Gatekeeper and is universal  `acceptance` `red`
+#### SC-011-a — Release DMG passes Gatekeeper and is universal  `acceptance` `green`
 
-- **Given** the DMG produced by the release workflow at build/micro_terminal.dmg
+- **Given** the signed, notarized, stapled DMG at build/micro_terminal.dmg
 - **When** Gatekeeper and stapler checks run and the app binary architectures are listed
 - **Then** both checks pass and the binary contains arm64 and x86_64
 - **Oracle:** spctl -a -vv exit 0 AND xcrun stapler validate exit 0 AND lipo -archs == "x86_64 arm64"

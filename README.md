@@ -37,7 +37,6 @@ memory back when windows are idle or hidden.
 - You need tabs, split panes, inline images, font ligatures, plugins, a scripting API, or
   an in-app auto-updater. These are explicit non-goals.
 - You need Linux or Windows support, or a disk-backed unlimited scrollback.
-- You need a terminal that ships with a signed/notarized release today; see Status.
 
 ## Quick start
 
@@ -61,8 +60,22 @@ swift build -c release
 open build/micro_terminal.app
 ```
 
-`build/micro_terminal.app` is the runnable app. A signed, notarized DMG and a Homebrew
-cask are planned for the first public release.
+**Download the signed, notarized DMG:** [v1.0.4](https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.4).
+Open the DMG and drag `micro_terminal.app` to Applications.
+
+### Homebrew (tap)
+
+```sh
+brew tap ryabinski-labs/tap
+brew trust --cask ryabinski-labs/tap/micro-terminal
+brew install --cask micro-terminal
+```
+
+Homebrew requires trusting third-party taps. If a manually installed copy is already in
+`/Applications`, use `brew install --cask --force micro-terminal` or remove the manual
+copy first. The official `homebrew/cask` submission follows.
+
+`build/micro_terminal.app` is the runnable app when building from source.
 
 ## At a glance
 
@@ -84,16 +97,15 @@ windows trimmed, and glyph/color caches dropped when they are not needed.
 
 ## Status
 
-Pre-1.0, source available. The terminal core, selection/copy, mouse reporting, settings,
-find, memory trimming, and acceptance suite are implemented and tested.
+**v1.0.4 is released** as source and as a signed, notarized, stapled universal DMG.
 
-Known release blockers are tracked in the PRD and TDD artifact:
+Known limitations are tracked in the PRD and TDD artifact:
 
 - `SC-004-i`: recorded vttest goldens from xterm have not been captured (needs XQuartz).
 - `SC-006-e`: macOS keeps a minimized window's ~16 MB backing surface; the 10 MB hidden
   budget is not met yet.
-- `SC-011-a`: the signed, notarized DMG needs a Developer ID certificate.
-- A Homebrew cask will be submitted with the first signed release.
+- The Homebrew cask submission is pending; the cask template with the v1.0.4 checksum is
+  in `packaging/homebrew/`.
 
 ## Build and run
 
