@@ -11,8 +11,8 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | unit | 60 | 0 | 60 | 0 | 0 |
 | integration | 5 | 0 | 5 | 0 | 0 |
-| acceptance | 20 | 3 | 17 | 0 | 0 |
-| **total** | **85** | 3 | 82 | 0 | 0 |
+| acceptance | 21 | 3 | 18 | 0 | 0 |
+| **total** | **86** | 3 | 83 | 0 | 0 |
 
 ## Non-goals
 
@@ -897,3 +897,12 @@
 - **Oracle:** gridHeight(30,13,401) == 390 AND rowY(1,13,390) == 364
 - **Test doubles:** none — pure function
 - **Test:** `Tests/TermCoreTests/SelectionGeometryTests.swift::TestSC_027_a`
+
+#### SC-026-e — A real pasteboard file URL is extracted and inserted  `acceptance` `green`
+
+- **Given** the built app with the view registered for public.file-url
+- **When** the harness writes a file URL to an NSPasteboard and calls the same acceptDrop path
+- **Then** the view reports public.file-url registration and the shell receives the exact path
+- **Oracle:** drag_types contains "public.file-url" AND the marker equals the image path
+- **Test doubles:** none — real pasteboard, real app shell; NSDraggingInfo itself is not constructed
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_026_e`

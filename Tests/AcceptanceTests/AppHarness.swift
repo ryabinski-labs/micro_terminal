@@ -22,6 +22,7 @@ struct AppReport: Decodable {
         let scrollback_lines: [Int]?
         let redraw_ms: Double?
         let elapsed_s: Double?
+        let drag_types: [String]?
     }
     let first_prompt_ms: Double?
     let marks: [String: Mark]?

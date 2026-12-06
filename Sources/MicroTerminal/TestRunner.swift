@@ -103,6 +103,9 @@ final class TestRunner {
         case "drop":
             guard let window = window(step), let paths = step["paths"] as? [String] else { return }
             window.view.debugDrop(paths: paths)
+        case "drop_pasteboard":
+            guard let window = window(step), let paths = step["paths"] as? [String] else { return }
+            window.view.debugPasteboardDrop(paths: paths)
         case "copy":
             guard let window = window(step) else { return }
             window.copySelection()
@@ -152,6 +155,7 @@ final class TestRunner {
             entry["view_origin_in_window"] = NSStringFromPoint(window.view.convert(.zero, to: nil))
             entry["content_view_frame"] = NSStringFromRect(window.window.contentView?.frame ?? .zero)
             entry["content_layout"] = NSStringFromRect(window.window.contentLayoutRect)
+            entry["drag_types"] = window.view.registeredDraggedTypes.map(\.rawValue)
             if let start = window.lastCommandStart {
                 // Time from the command starting to its last output, not to the mark:
                 // wait_idle and the settle trim are test overhead, not cat time.

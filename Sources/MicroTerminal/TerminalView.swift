@@ -12,6 +12,7 @@ final class TerminalView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         layer?.contentsScale = 1.0
+        registerForDraggedTypes([.fileURL, .png, .tiff])
     }
 
     /// Called by the window controller once `super.init()` has completed.
@@ -132,8 +133,28 @@ final class TerminalView: NSView {
 
     private func fileURLs(from pasteboard: NSPasteboard) -> [URL] {
         let options: [NSPasteboard.ReadingOptionKey: Any] = [.urlReadingFileURLsOnly: true]
-        let objects = pasteboard.readObjects(forClasses: [NSURL.self], options: options) as? [URL] ?? []
-        return objects.filter(\.isFileURL)
+        let objects = pasteboard.readObjects(forClasses: [NSURL.self], options: options) ?? []
+        var urls: [URL] = []
+        for object in objects {
+            if let url = object as? URL {
+                urls.append(url)
+            } else if let nsurl = object as? NSURL {
+                urls.append(nsurl as URL)
+            }
+        }
+        urls = urls.filter(\.isFileURL)
+        if !urls.isEmpty { return urls }
+        // Single-file URL strings (some Finder drags expose only the raw string).
+        if let string = pasteboard.string(forType: .fileURL),
+           let url = URL(string: string), url.isFileURL {
+            return [url]
+        }
+        // Legacy Finder filenames pasteboard.
+        if let names = pasteboard.propertyList(
+            forType: NSPasteboard.PasteboardType("NSFilenamesPboardType")) as? [String] {
+            return names.map { URL(fileURLWithPath: $0) }
+        }
+        return []
     }
 
     /// A browser image drag has pixels, not a file. Save it as a temporary PNG and insert
@@ -160,7 +181,11 @@ final class TerminalView: NSView {
     }
 
     private func canAccept(_ pasteboard: NSPasteboard) -> Bool {
-        !fileURLs(from: pasteboard).isEmpty || imageFile(from: pasteboard) != nil
+        // Do not call imageFile here: draggingUpdated fires continuously, and saving the
+        // PNG on every update would litter the temporary directory. Write it only on drop.
+        !fileURLs(from: pasteboard).isEmpty
+            || pasteboard.data(forType: .png) != nil
+            || pasteboard.data(forType: .tiff) != nil
     }
 
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
@@ -190,9 +215,15 @@ final class TerminalView: NSView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         isDropTarget = false
         needsDisplay = true
-        let pasteboard = sender.draggingPasteboard
-        if !fileURLs(from: pasteboard).isEmpty {
-            handleDroppedURLs(fileURLs(from: pasteboard))
+        return acceptDrop(from: sender.draggingPasteboard)
+    }
+
+    /// The production drop path after drag registration has handed us a pasteboard.
+    @discardableResult
+    private func acceptDrop(from pasteboard: NSPasteboard) -> Bool {
+        let urls = fileURLs(from: pasteboard)
+        if !urls.isEmpty {
+            handleDroppedURLs(urls)
             return true
         }
         if let image = imageFile(from: pasteboard) {
@@ -212,6 +243,14 @@ final class TerminalView: NSView {
     /// Test hook: insert dropped paths without constructing an NSDraggingInfo.
     func debugDrop(paths: [String]) {
         handleDroppedURLs(paths.map { URL(fileURLWithPath: $0) })
+    }
+
+    /// Test hook: exercise the same pasteboard extraction as a real Finder drag.
+    func debugPasteboardDrop(paths: [String]) {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("microterm-drop-\(UUID().uuidString)"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects(paths.map { URL(fileURLWithPath: $0) as NSURL })
+        _ = acceptDrop(from: pasteboard)
     }
 
     // MARK: - Mouse selection
