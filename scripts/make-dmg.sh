@@ -7,6 +7,7 @@
 #   CODESIGN_IDENTITY    "Developer ID Application: Name (TEAMID)"
 #   NOTARY_PROFILE       a `xcrun notarytool store-credentials` profile name
 #   or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD
+#   or NOTARY_KEY + NOTARY_KEY_ID + NOTARY_ISSUER (App Store Connect API key)
 #   APP_VERSION / APP_BUILD   bundle version (defaults 1.0.7 / 8)
 set -euo pipefail
 
@@ -51,7 +52,11 @@ SIGNED=0
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then SIGNED=1; fi
 
 if [ "$SIGNED" = 1 ]; then
-  if [ -n "${NOTARY_PROFILE:-}" ]; then
+  if [ -n "${NOTARY_KEY:-}" ] && [ -n "${NOTARY_KEY_ID:-}" ] && [ -n "${NOTARY_ISSUER:-}" ]; then
+    echo "==> notarytool submit (App Store Connect API key)"
+    xcrun notarytool submit "$DMG" --key "$NOTARY_KEY" --key-id "$NOTARY_KEY_ID" \
+      --issuer "$NOTARY_ISSUER" --wait
+  elif [ -n "${NOTARY_PROFILE:-}" ]; then
     echo "==> notarytool submit (keychain profile)"
     xcrun notarytool submit "$DMG" --keychain-profile "$NOTARY_PROFILE" --wait
   elif [ -n "${APPLE_ID:-}" ] && [ -n "${APPLE_TEAM_ID:-}" ] && [ -n "${APPLE_APP_PASSWORD:-}" ]; then
