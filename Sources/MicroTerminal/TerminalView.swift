@@ -51,23 +51,31 @@ final class TerminalView: NSView {
         let inner = CGSize(width: bounds.width - 2 * pad, height: bounds.height - 2 * pad)
         context.saveGState()
         context.translateBy(x: pad, y: pad)
-        if controller.scrollOffset == 0 {
-            controller.renderer.draw(controller.terminal, in: context, backgroundAlpha: alpha,
-                                     canvasHeight: inner.height)
-        } else {
-            controller.renderer.draw(controller.visibleLines(), cols: controller.terminal.cols,
-                                     in: context, backgroundAlpha: alpha, canvasSize: inner)
-        }
         // The renderer draws the grid bottom-aligned in min(rows*ch, inner.height).
         // A restored window can leave a remainder; the selection/find overlays must use
         // the same height as the grid or they sit above the selected row (UAT 2026-12-05).
-        let gridHeight: CGFloat = controller.scrollOffset == 0
-            ? CGFloat(SelectionGeometry.gridHeight(rows: controller.terminal.rows,
-                                                   cellHeight: ch,
-                                                   canvasHeight: Double(inner.height)))
-            : inner.height
-        drawFindHighlight(in: context, cw: cw, ch: ch, gridHeight: gridHeight)
-        drawSelection(in: context, cw: cw, ch: ch, gridHeight: gridHeight)
+        // History uses the same geometry as the live screen, so leaving the bottom does
+        // not jump by that remainder (REQ-029).
+        let gridHeight = CGFloat(SelectionGeometry.gridHeight(rows: controller.terminal.rows,
+                                                              cellHeight: ch,
+                                                              canvasHeight: Double(inner.height)))
+        let shift = controller.scrollShift
+        if controller.scrollOffset == 0 && shift == 0 {
+            controller.renderer.draw(controller.terminal, in: context, backgroundAlpha: alpha,
+                                     canvasHeight: inner.height)
+        } else {
+            // Point-precise scrolling: draw one extra line above the grid and slide the
+            // whole stack down by `shift`, clipped to the grid.
+            context.clip(to: CGRect(x: 0, y: 0, width: inner.width, height: gridHeight))
+            context.translateBy(x: 0, y: -shift)
+            var lines = controller.visibleLines()
+            if shift > 0 { lines.insert(controller.lineAboveViewport(), at: 0) }
+            let canvas = CGSize(width: inner.width, height: gridHeight + (shift > 0 ? CGFloat(ch) : 0))
+            controller.renderer.draw(lines, cols: controller.terminal.cols,
+                                     in: context, backgroundAlpha: alpha, canvasSize: canvas)
+        }
+        drawFindHighlight(in: context, cw: cw, ch: ch, gridHeight: gridHeight, partial: shift > 0)
+        drawSelection(in: context, cw: cw, ch: ch, gridHeight: gridHeight, partial: shift > 0)
         context.restoreGState()
         if isDropTarget {
             context.setStrokeColor(CGColor(red: 0.35, green: 0.55, blue: 0.9, alpha: 0.9))
@@ -76,10 +84,13 @@ final class TerminalView: NSView {
         }
     }
 
-    private func drawFindHighlight(in context: CGContext, cw: Int, ch: Int, gridHeight: CGFloat) {
+    /// `partial`: a pixel-smooth scroll shows part of the line above `top` (row -1).
+    private func drawFindHighlight(in context: CGContext, cw: Int, ch: Int, gridHeight: CGFloat,
+                                   partial: Bool) {
         guard let controller, let match = controller.currentFindMatch else { return }
         let top = controller.topVisibleLine
-        guard match.line >= top, match.line < top + controller.terminal.rows else { return }
+        guard match.line >= top - (partial ? 1 : 0), match.line < top + controller.terminal.rows
+        else { return }
         let row = match.line - top
         let y = CGFloat(SelectionGeometry.rowY(row: row, cellHeight: ch,
                                                gridHeight: Double(gridHeight)))
@@ -89,7 +100,8 @@ final class TerminalView: NSView {
         context.fill(CGRect(x: x, y: y, width: CGFloat(length * cw), height: CGFloat(ch)))
     }
 
-    private func drawSelection(in context: CGContext, cw: Int, ch: Int, gridHeight: CGFloat) {
+    private func drawSelection(in context: CGContext, cw: Int, ch: Int, gridHeight: CGFloat,
+                               partial: Bool) {
         guard let controller, let start = controller.selectionStart, let end = controller.selectionEnd else { return }
         var first = start, last = end
         if first.line > last.line || (first.line == last.line && first.col > last.col) {
@@ -100,8 +112,10 @@ final class TerminalView: NSView {
         // Clamp to the visible viewport (SC-021): a selection made before a scroll or
         // resize can lie entirely outside it; SelectionGeometry returns nil then instead
         // of building an inverted range that traps ("lowerBound <= upperBound").
+        let extra = partial ? 1 : 0
         guard let visible = SelectionGeometry.visibleRows(
-            first: first.line, last: last.line, top: top, rows: controller.terminal.rows)
+            first: first.line, last: last.line, top: top - extra,
+            rows: controller.terminal.rows + extra)
         else { return }
         context.setFillColor(CGColor(red: 0.35, green: 0.55, blue: 0.9, alpha: 0.4))
         for lineIndex in visible {
@@ -373,7 +387,8 @@ final class TerminalView: NSView {
             x: Double(point.x), y: Double(point.y),
             cellWidth: cw, cellHeight: ch, padding: Int(Self.contentPadding),
             cols: controller.terminal.cols, rows: controller.terminal.rows,
-            topLine: controller.topVisibleLine)
+            topLine: controller.topVisibleLine,
+            scrollFraction: Double(controller.scrollShift))
         return (line: cell.line, col: cell.col)
     }
 
@@ -432,24 +447,48 @@ final class TerminalView: NSView {
 
     // MARK: - Scrolling
 
+    /// Carries sub-line movement between events for wheel reports and arrow keys.
+    private var scrollStepper = ScrollStepper()
+
+    /// Scrolling matches Terminal.app (REQ-029). `scrollingDeltaY` already follows the
+    /// Natural Scrolling setting (positive = older content), so direction is never
+    /// inverted here. Trackpad deltas are applied to the point; the old per-event
+    /// rounding to whole lines dropped small deltas and made scrolling jerky.
     override func scrollWheel(with event: NSEvent) {
         guard let controller else { return }
+        if event.phase == .began || event.phase == .mayBegin { scrollStepper.reset() }
+        let ch = Double(max(Int(controller.renderer.cellSize.height), 1))
+        let points = ScrollInput.points(deltaY: Double(event.scrollingDeltaY),
+                                        precise: event.hasPreciseScrollingDeltas, lineHeight: ch)
+        guard points != 0 else { return }
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        // A full-screen program with mouse reporting owns the wheel; only Option-scroll
-        // falls through to the scrollback, matching the selection convention.
-        if controller.terminal.mouseReportingEnabled, !flags.contains(.option) {
-            let delta = event.scrollingDeltaY
-            guard delta != 0 else { return }
-            let button = delta > 0 ? 64 : 65
-            let count = max(1, min(3, Int(abs(delta) / 10)))
-            for _ in 0..<count { _ = sendMouse(event, button: button, press: true) }
-            return
+        switch ScrollInput.target(mouseReporting: controller.terminal.mouseReportingEnabled,
+                                  alternateScreen: controller.terminal.isAlternateScreen,
+                                  optionHeld: flags.contains(.option)) {
+        case .mouseReports:
+            let steps = scrollStepper.steps(addingPoints: points, lineHeight: ch)
+            let button = steps > 0 ? 64 : 65
+            for _ in 0..<abs(steps) { _ = sendMouse(event, button: button, press: true) }
+        case .arrowKeys:
+            controller.sendScrollArrows(scrollStepper.steps(addingPoints: points, lineHeight: ch))
+        case .scrollback:
+            controller.scroll(byPoints: points)
         }
-        let ch = CGFloat(max(Int(controller.renderer.cellSize.height), 1))
-        let deltaLines = Int((-event.scrollingDeltaY / ch).rounded())
-        if deltaLines != 0 {
-            controller.scroll(by: deltaLines)
-        }
+    }
+
+    /// Test hook: deliver one synthetic scroll event through `scrollWheel(with:)`.
+    /// `points` follows the `scrollingDeltaY` convention (positive = older content);
+    /// `precise: false` sends line units, like a notched mouse wheel.
+    func debugScroll(points: Int, precise: Bool, modifiers: NSEvent.ModifierFlags = []) {
+        guard let cgEvent = CGEvent(scrollWheelEvent2Source: nil,
+                                    units: precise ? .pixel : .line, wheelCount: 1,
+                                    wheel1: Int32(points), wheel2: 0, wheel3: 0) else { return }
+        cgEvent.setIntegerValueField(.scrollWheelEventIsContinuous, value: precise ? 1 : 0)
+        var flags: CGEventFlags = []
+        if modifiers.contains(.option) { flags.insert(.maskAlternate) }
+        cgEvent.flags = flags
+        guard let event = NSEvent(cgEvent: cgEvent) else { return }
+        scrollWheel(with: event)
     }
 
     // MARK: - Menu actions (responder chain)

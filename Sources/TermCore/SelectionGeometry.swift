@@ -21,15 +21,20 @@ public enum SelectionGeometry {
     /// so the point must lose that inset before being divided by the cell size. The
     /// 2026-12-05 report ("select the file, the wrong one is selected") was this
     /// omission: a click in the top 4 px of a row mapped to the row above.
+    ///
+    /// `scrollFraction` is how far (in points) a pixel-smooth scroll has moved the content
+    /// down past `topLine`; the partly revealed line above `topLine` is then hit-testable.
     public static func cell(x: Double, y: Double, cellWidth: Int, cellHeight: Int,
-                            padding: Int, cols: Int, rows: Int, topLine: Int) -> Cell {
+                            padding: Int, cols: Int, rows: Int, topLine: Int,
+                            scrollFraction: Double = 0) -> Cell {
         guard cols > 0, rows > 0, cellWidth > 0, cellHeight > 0 else {
             return Cell(line: topLine, col: 0)
         }
         let localX = x - Double(padding)
-        let localY = y - Double(padding)
+        let localY = y - Double(padding) + scrollFraction
         let col = min(max(Int((localX / Double(cellWidth)).rounded(.down)), 0), cols - 1)
-        let rowFromBottom = min(max(Int((localY / Double(cellHeight)).rounded(.down)), 0), rows - 1)
+        let highestRow = scrollFraction > 0 && topLine > 0 ? rows : rows - 1
+        let rowFromBottom = min(max(Int((localY / Double(cellHeight)).rounded(.down)), 0), highestRow)
         return Cell(line: topLine + (rows - 1 - rowFromBottom), col: col)
     }
 

@@ -24,6 +24,9 @@ struct AppReport: Decodable {
         let elapsed_s: Double?
         let drag_types: [String]?
         let has_selection: Bool?
+        let scroll_lines: Int?
+        let scroll_fraction: Double?
+        let cell_height: Int?
     }
     let first_prompt_ms: Double?
     let marks: [String: Mark]?
