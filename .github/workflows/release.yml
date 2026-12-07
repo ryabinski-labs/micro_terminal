@@ -9,6 +9,11 @@ on:
         description: "Existing release tag to publish (for example v1.0.8)"
         required: true
         type: string
+      dry_run:
+        description: "Build, sign, and notarize without publishing or updating the tap"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -49,7 +54,9 @@ jobs:
       - name: Check out the release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.vars.outputs.tag }}
+          # A dry run builds the dispatch ref (main) so a tag cut before a build-script
+          # fix can still be smoke-tested. It never publishes.
+          ref: ${{ inputs.dry_run && github.ref_name || steps.vars.outputs.tag }}
           fetch-depth: 0
           persist-credentials: false
 
@@ -154,6 +161,7 @@ jobs:
           subject-path: dist/*
 
       - name: Publish the release
+        if: ${{ !inputs.dry_run }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.vars.outputs.tag }}
@@ -182,6 +190,7 @@ jobs:
           fi
 
       - name: Update the Homebrew tap
+        if: ${{ !inputs.dry_run }}
         env:
           TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
           TAG: ${{ steps.vars.outputs.tag }}

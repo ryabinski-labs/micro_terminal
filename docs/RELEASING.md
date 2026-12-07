@@ -70,7 +70,8 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
 7. To re-run a tag without moving it, run the Release workflow manually with the tag name
    (`workflow_dispatch`). Published releases are immutable: the re-run keeps the existing
    assets and only reconciles the tap to the published SHA. It never replaces a published
-   DMG.
+   DMG. Set `dry_run` to build, sign, notarize, and attest from the dispatch ref without
+   publishing or touching the tap.
 8. Verify the published DMG on a clean Mac:
 
    ```sh
