@@ -157,6 +157,7 @@ release binary, writes the app bundle and icon, and ad-hoc signs it for local us
 swift test --no-parallel                               # unit + integration
 MICROTERM_ACCEPTANCE=1 swift test --filter AcceptanceTests --skip PerformanceTests
 MICROTERM_ACCEPTANCE=1 swift test --filter PerformanceTests   # idle machine
+MICROTERM_ACCEPTANCE=1 MICROTERM_PERF_REPORT_ONLY=1 swift test --filter PerformanceTests   # report, never fail (CI)
 ./scripts/memtest.sh                                          # CI memory gate
 ```
 

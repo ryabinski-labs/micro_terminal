@@ -5,6 +5,7 @@ import Testing
 // runs in its own suite (not in the functional AcceptanceTests gate). Run it on an idle
 // machine or a dedicated performance runner:
 //   MICROTERM_ACCEPTANCE=1 swift test --filter PerformanceTests
+// MICROTERM_PERF_REPORT_ONLY=1 turns the budget into a report (the weekly CI job sets it).
 @Suite(.serialized, .enabled(if: ProcessInfo.processInfo.environment["MICROTERM_ACCEPTANCE"] == "1"))
 struct PerformanceTests {
     /// 120 columns, the PRD's reference output width; the 113-byte fixture lines fit
@@ -41,6 +42,33 @@ struct PerformanceTests {
         let report = app.waitForReport(timeout: 120) { $0.marks?["cat2"] != nil }
         let first = report?.marks?["cat1"]?.elapsed_s ?? .infinity
         let second = report?.marks?["cat2"]?.elapsed_s ?? .infinity
-        #expect(min(first, second) <= 5.0, "cat took \(min(first, second)) s")
+        let best = min(first, second)
+        // Shared CI runners are 3-vCPU VMs with noisy neighbours: the first scheduled run
+        // on GitHub's macos-15 measured 8.7 s and 5.1 s for a build that takes ~2 s on a
+        // Mac. There the job records the number instead of gating on it. A missing
+        // report (the app never finished) still fails, because that is not noise.
+        if ProcessInfo.processInfo.environment["MICROTERM_PERF_REPORT_ONLY"] == "1",
+           best.isFinite {
+            Self.report(seconds: best, budget: 5.0)
+            return
+        }
+        #expect(best <= 5.0, "cat took \(best) s")
+    }
+
+    /// Report-only mode: print the time, add a warning annotation when it is over budget,
+    /// and append a row to the GitHub job summary when one is available.
+    static func report(seconds: Double, budget: Double) {
+        let formatted = String(format: "%.2f", seconds)
+        print("SC-018-a 100 MB cat: \(formatted) s (budget \(budget) s, report-only)")
+        if seconds > budget {
+            print("::warning title=SC-018-a throughput::100 MB cat took \(formatted) s, over the \(budget) s budget (report-only on shared runners)")
+        }
+        guard let path = ProcessInfo.processInfo.environment["GITHUB_STEP_SUMMARY"],
+              let handle = FileHandle(forWritingAtPath: path) else { return }
+        let verdict = seconds <= budget ? "within budget" : "over budget"
+        let summary = "### SC-018-a 100 MB cat throughput\n\n\(formatted) s (budget \(budget) s, \(verdict)). Report-only on shared runners.\n"
+        handle.seekToEndOfFile()
+        handle.write(Data(summary.utf8))
+        try? handle.close()
     }
 }
