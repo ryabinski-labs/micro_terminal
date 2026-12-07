@@ -34,11 +34,29 @@ if [ "$SKIP_BUILD" = 0 ]; then
   fi
 fi
 
+# SwiftPM puts a universal build under .build/out/Products/Release (or
+# .build/apple/Products/Release on older toolchains), not .build/release. Ask the
+# toolchain for the actual bin path instead of assuming the single-arch location.
+if [ "$UNIVERSAL" = 1 ]; then
+  BIN_DIR="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
+else
+  BIN_DIR="$(swift build -c release --show-bin-path)"
+fi
+BIN="$BIN_DIR/MicroTerminal"
+if [ ! -f "$BIN" ]; then
+  # --skip-build with only the single-arch product present.
+  BIN="$REPO_ROOT/.build/release/MicroTerminal"
+fi
+if [ ! -f "$BIN" ]; then
+  echo "error: MicroTerminal binary not found (looked in $BIN_DIR and .build/release)" >&2
+  exit 1
+fi
+
 APP="$REPO_ROOT/build/micro_terminal.app"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
-cp "$REPO_ROOT/.build/release/MicroTerminal" "$APP/Contents/MacOS/micro_terminal"
+cp "$BIN" "$APP/Contents/MacOS/micro_terminal"
 chmod +x "$APP/Contents/MacOS/micro_terminal"
 cp "$REPO_ROOT/Resources/AppIcon.icns" "$APP/Contents/Resources/AppIcon.icns"
 
