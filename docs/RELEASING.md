@@ -54,20 +54,25 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
 1. All P0/P1 TDD scenarios are green, or a product decision records the exception.
 2. `swift test` and the acceptance suite pass on the release commit.
 3. `./scripts/memtest.sh` passes.
-4. Tag the commit and push the tag:
+4. Bump `APP_VERSION` in `scripts/build-app.sh` (and the `TerminalWindowController`
+   fallback), move the CHANGELOG entries under the new version, and merge that release
+   commit to `main`. The workflow rejects a tag whose version differs from the source.
+5. Tag the commit and push the tag:
 
    ```sh
    git tag -s v1.0.1 -m "micro_terminal 1.0.1"
    git push origin v1.0.1
    ```
 
-5. The release workflow builds and signs the app, creates and notarizes the DMG, staples
+6. The release workflow builds and signs the app, creates and notarizes the DMG, staples
    it, verifies `spctl`/`stapler`/`lipo`, attaches the `.dmg`, `.sha256`, and provenance
    assets, publishes the release, and updates the Homebrew tap cask.
-6. To re-run a tag without moving it, run the Release workflow manually with the tag name
-   (`workflow_dispatch`); the publication step uploads assets with `--clobber` and updates
-   the tap only when the version or SHA changed.
-7. Verify the published DMG on a clean Mac:
+7. To re-run a tag without moving it, run the Release workflow manually with the tag name
+   (`workflow_dispatch`). Published releases are immutable: the re-run keeps the existing
+   assets and only reconciles the tap to the published SHA. It never replaces a published
+   DMG. Set `dry_run` to build, sign, notarize, and attest from the dispatch ref without
+   publishing or touching the tap.
+8. Verify the published DMG on a clean Mac:
 
    ```sh
    spctl -a -vv -t open --context context:primary-signature micro_terminal.dmg
@@ -75,7 +80,7 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
    lipo -archs micro_terminal.app/Contents/MacOS/micro_terminal   # x86_64 arm64
    ```
 
-8. The workflow updates the tap cask. For the official `homebrew/cask` submission, sync
+9. The workflow updates the tap cask. For the official `homebrew/cask` submission, sync
    `packaging/homebrew/micro-terminal.rb` after the release.
 
 ## v1.0.4, v1.0.5, and v1.0.6 notes
@@ -91,11 +96,12 @@ same way.
 
 ## v1.0.7 note
 
-v1.0.7 (2026-12-07) was also built and notarized locally with
+v1.0.7 (2026-12-07) was built and notarized locally with
 `Developer ID Application: VectraSEO LLC (22VB9YF83M)` and the `micro_terminal-notary`
-keychain profile. The repository Actions signing secrets are still unset, so the
-tag-driven Release workflow would fail at the Developer ID import. Configure the seven
-secrets above to make the next tag publish through CD.
+keychain profile, then published as an **immutable** release. The release and its tag
+cannot be rebuilt or moved. The release secrets above are now configured, so the next
+tag (`v1.0.8` or later) publishes through the Release workflow; the tap cask is updated
+by the same job.
 
 
 ## Local unsigned DMG
