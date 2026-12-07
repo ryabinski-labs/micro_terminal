@@ -168,6 +168,7 @@ final class TestRunner {
             entry["content_layout"] = NSStringFromRect(window.window.contentLayoutRect)
             entry["drag_types"] = window.view.registeredDraggedTypes.map(\.rawValue)
             entry["has_selection"] = window.selectionStart != nil && window.selectionEnd != nil
+            entry["visible_text"] = window.terminal.visibleText.joined(separator: "\n")
             entry["scroll_lines"] = window.scrollPosition.lines
             entry["scroll_fraction"] = window.scrollPosition.fraction
             entry["cell_height"] = Int(window.renderer.cellSize.height)

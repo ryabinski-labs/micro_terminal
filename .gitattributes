@@ -1,0 +1,2 @@
+# Raw PTY captures contain control bytes and intentional trailing spaces.
+Tests/Fixtures/*.pty binary

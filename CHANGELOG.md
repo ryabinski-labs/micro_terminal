@@ -8,6 +8,11 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ### Fixed
 
+- Output from tools that use the kitty keyboard protocol no longer disappears. A
+  `CSI < u` sequence (keyboard pop) was parsed as `CSI u` (restore cursor), so the cursor
+  jumped up into the command's output and zsh's prompt `ESC[J` erased it. `claude mcp list`
+  was the reported case; the parser now ignores `>`, `<`, and `=` private-marker sequences
+  it does not implement.
 - Clicking anywhere now dismisses the text selection, including when a full-screen
   program has xterm mouse reporting on and receives the click itself. Such a click used
   to leave the highlight stuck on screen with no way to clear it. Typing, pasting, or

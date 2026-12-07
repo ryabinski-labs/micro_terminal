@@ -150,4 +150,49 @@ import Testing
         let t = Terminal(cols: 80, rows: 24)
         #expect(t.encodePaste("ls") == Array("ls".utf8))
     }
+
+    // SC-030-a CSI with a `>`, `<`, or `=` marker selects a terminal extension
+    // (modifyOtherKeys, kitty keyboard), not the unmarked command. Oracle: the cursor
+    // stays at 5,10 after ESC[<u / ESC[<1u / ESC[=1u / ESC[?u; ESC[>4m leaves the style
+    // un-underlined; plain ESC[u still restores the cursor.
+    @Test
+    func TestSC_030_a() {
+        let t = Terminal(cols: 80, rows: 24)
+        t.feed("\(ESC)7\(ESC)[6;11H")
+        t.feed("\(ESC)[<u\(ESC)[<1u\(ESC)[=1u\(ESC)[?u")
+        #expect(t.cursor == CursorPosition(row: 5, col: 10))
+        t.feed("\(ESC)[>4mX")
+        #expect(t.text(row: 5) == "          X")
+        #expect(!t.style(row: 5, col: 10).underline)
+        t.feed("\(ESC)[2;3H\(ESC)7\(ESC)[9;9H\(ESC)[u")
+        #expect(t.cursor == CursorPosition(row: 1, col: 2))
+    }
+
+    // SC-030-b Replaying the captured `claude mcp list` session keeps every server line
+    // on screen. Regression: ESC[<u (kitty keyboard pop) was read as ESC[u (restore
+    // cursor); the cursor jumped into the output and the shell prompt's ESC[J erased it.
+    @Test
+    func TestSC_030_b() throws {
+        let url = repoRoot.appendingPathComponent("Tests/Fixtures/claude-mcp-list.pty")
+        let data = try Data(contentsOf: url)
+        let t = Terminal(cols: 80, rows: 24)
+        t.feed([UInt8](data))
+        let expected = [
+            "alice@mac ~ % claude mcp list",
+            "chrome-devtools: npx -y chrome-devtools-mcp@latest --isolated - ✔ Connected",
+            "chrome-pilot: /opt/homebrew/bin/python3",
+            "/Users/alice/skills/browser-pilot/scripts/pilot_guard.py serve -- npx -y",
+            "chrome-devtools-mcp@latest --autoConnect --channel stable --no-usage-statistics",
+            "- ✔ Connected",
+            "skills-discovery: /Users/alice/.claude/skills/start.sh  - ✔ Connected",
+            "higgsfield: https://mcp.higgsfield.ai/mcp (HTTP) - ✔ Connected",
+            "siftfy: https://api.siftfy.io/mcp (HTTP) - ✔ Connected",
+            "nightlamp: https://api.nightlamp.app/mcp (HTTP) - ✔ Connected",
+            "folio: https://api.folioinbox.com/mcp (HTTP) - ✔ Connected",
+            "alice@mac ~ %",
+        ]
+        #expect(Array(t.visibleText.prefix(expected.count)) == expected)
+        #expect(t.cursor == CursorPosition(row: 11, col: 14))
+        #expect(t.scrollback.count == 0)
+    }
 }
