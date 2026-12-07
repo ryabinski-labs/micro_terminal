@@ -15,9 +15,20 @@ these repository secrets:
 | `MACOS_CERTIFICATE_PASSWORD` | password for the `.p12` |
 | `KEYCHAIN_PASSWORD` | any random password for the temporary CI keychain |
 | `CODESIGN_IDENTITY` | `Developer ID Application: Name (TEAMID)` |
-| `APPLE_ID` | Apple ID used for notarization |
-| `APPLE_TEAM_ID` | Apple Developer team ID |
-| `APPLE_APP_PASSWORD` | app-specific password for notarization |
+| `APPSTORE_PRIVATE_KEY` | base64 of the App Store Connect API key (`.p8`) |
+| `APPSTORE_KEY_ID` | App Store Connect key ID (the `AuthKey_<id>.p8` filename) |
+| `APPSTORE_ISSUER_ID` | App Store Connect issuer ID |
+| `TAP_DEPLOY_KEY` | private half of a write deploy key on `ryabinski-labs/homebrew-tap` |
+
+Create the tap deploy key once, add the public half to the tap repository with write
+access, and store the private half as `TAP_DEPLOY_KEY`:
+
+```sh
+ssh-keygen -t ed25519 -C "micro_terminal release" -f tap_deploy_key -N ""
+gh repo deploy-key add tap_deploy_key.pub \
+  --repo ryabinski-labs/homebrew-tap --title "micro_terminal release" --allow-write
+gh secret set TAP_DEPLOY_KEY --repo ryabinski-labs/micro_terminal < tap_deploy_key
+```
 
 The alternative for local notarization is a keychain profile:
 
@@ -26,6 +37,15 @@ xcrun notarytool store-credentials micro_terminal-notary \
   --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_PASSWORD"
 CODESIGN_IDENTITY="Developer ID Application: ..." \
 NOTARY_PROFILE=micro_terminal-notary \
+./scripts/make-dmg.sh --universal
+```
+
+Or pass an App Store Connect API key directly:
+
+```sh
+CODESIGN_IDENTITY="Developer ID Application: ..." \
+NOTARY_KEY="$HOME/.appstoreconnect/private_keys/AuthKey_XXXX.p8" \
+NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
 ./scripts/make-dmg.sh --universal
 ```
 
@@ -42,8 +62,12 @@ NOTARY_PROFILE=micro_terminal-notary \
    ```
 
 5. The release workflow builds and signs the app, creates and notarizes the DMG, staples
-   it, verifies `spctl`/`stapler`/`lipo`, attaches provenance, and publishes the draft.
-6. Verify the published DMG on a clean Mac:
+   it, verifies `spctl`/`stapler`/`lipo`, attaches the `.dmg`, `.sha256`, and provenance
+   assets, publishes the release, and updates the Homebrew tap cask.
+6. To re-run a tag without moving it, run the Release workflow manually with the tag name
+   (`workflow_dispatch`); the publication step uploads assets with `--clobber` and updates
+   the tap only when the version or SHA changed.
+7. Verify the published DMG on a clean Mac:
 
    ```sh
    spctl -a -vv -t open --context context:primary-signature micro_terminal.dmg
@@ -51,8 +75,8 @@ NOTARY_PROFILE=micro_terminal-notary \
    lipo -archs micro_terminal.app/Contents/MacOS/micro_terminal   # x86_64 arm64
    ```
 
-7. Update `packaging/homebrew/micro-terminal.rb` with the DMG SHA-256 and submit the cask
-   to `homebrew/cask`.
+8. The workflow updates the tap cask. For the official `homebrew/cask` submission, sync
+   `packaging/homebrew/micro-terminal.rb` after the release.
 
 ## v1.0.4, v1.0.5, and v1.0.6 notes
 

@@ -3,12 +3,18 @@ name: Release
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing release tag to publish (for example v1.0.8)"
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: release-${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
@@ -16,14 +22,35 @@ jobs:
     name: Sign, notarize, and publish the DMG
     runs-on: macos-15
     timeout-minutes: 45
+    environment: release
     permissions:
       contents: write # create the release and upload assets
       id-token: write # sign provenance with Sigstore
       attestations: write # store the attestation on GitHub
     steps:
-      - name: Check out repository
+      - name: Resolve and validate the tag name
+        id: vars
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::tag must look like vX.Y.Z (got '$TAG')"
+            exit 1
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the release tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ steps.vars.outputs.tag }}
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Show toolchain
@@ -32,17 +59,53 @@ jobs:
           swift --version
           xcodebuild -version
 
-      - name: Import Developer ID certificate
+      - name: Validate the tag against main and the source version
+        env:
+          TAG: ${{ steps.vars.outputs.tag }}
+          VERSION: ${{ steps.vars.outputs.version }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "${TAG}^{commit}" origin/main; then
+            echo "::error::${TAG} is not on main"
+            exit 1
+          fi
+          SOURCE_VERSION="$(sed -nE 's/^APP_VERSION="\$\{APP_VERSION:-([0-9]+\.[0-9]+\.[0-9]+)\}"/\1/p' scripts/build-app.sh)"
+          if [ "$SOURCE_VERSION" != "$VERSION" ]; then
+            echo "::error::scripts/build-app.sh version ${SOURCE_VERSION} does not match ${TAG}"
+            exit 1
+          fi
+
+      - name: Check signing secrets
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
+          CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
+          APPSTORE_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          APPSTORE_ISSUER_ID: ${{ secrets.APPSTORE_ISSUER_ID }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD KEYCHAIN_PASSWORD \
+                      CODESIGN_IDENTITY APPSTORE_PRIVATE_KEY APPSTORE_KEY_ID APPSTORE_ISSUER_ID; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::missing release secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Import the Developer ID certificate
         env:
           MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
           MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
           KEYCHAIN_PASSWORD: ${{ secrets.KEYCHAIN_PASSWORD }}
         run: |
           set -euo pipefail
-          if [ -z "${MACOS_CERTIFICATE:-}" ]; then
-            echo "::error::MACOS_CERTIFICATE secret is required (see docs/RELEASING.md)"
-            exit 1
-          fi
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
           security set-keychain-settings -lut 21600 "$KEYCHAIN"
@@ -56,23 +119,32 @@ jobs:
             existing+=("$line")
           done < <(security list-keychains -d user | sed 's/^ *"//; s/"$//')
           security list-keychains -d user -s "$KEYCHAIN" "${existing[@]}"
-          rm -f "$RUNNER_TEMP/certificate.p12"
           security find-identity -v -p codesigning "$KEYCHAIN"
 
-      - name: Build and sign the DMG
+      - name: Write the App Store Connect API key
         env:
-          CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
-          APP_VERSION: ${{ github.ref_name }}
-          APP_BUILD: ${{ github.run_number }}
+          APPSTORE_PRIVATE_KEY: ${{ secrets.APPSTORE_PRIVATE_KEY }}
         run: |
           set -euo pipefail
-          export APP_VERSION="${APP_VERSION#v}"
+          mkdir -p "$RUNNER_TEMP/private_keys"
+          printf '%s' "$APPSTORE_PRIVATE_KEY" | base64 --decode > "$RUNNER_TEMP/private_keys/AuthKey.p8"
+          chmod 600 "$RUNNER_TEMP/private_keys/AuthKey.p8"
+
+      - name: Build, sign, and notarize the DMG
+        env:
+          CODESIGN_IDENTITY: ${{ secrets.CODESIGN_IDENTITY }}
+          APP_VERSION: ${{ steps.vars.outputs.version }}
+          APP_BUILD: ${{ github.run_number }}
+          NOTARY_KEY: ${{ runner.temp }}/private_keys/AuthKey.p8
+          NOTARY_KEY_ID: ${{ secrets.APPSTORE_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.APPSTORE_ISSUER_ID }}
+        run: |
+          set -euo pipefail
           ./scripts/make-dmg.sh --universal
           mkdir -p dist
           cp build/micro_terminal.dmg dist/micro_terminal.dmg
+          ( cd dist && shasum -a 256 micro_terminal.dmg > micro_terminal.dmg.sha256 )
+          cat dist/micro_terminal.dmg.sha256
           /usr/bin/lipo -archs build/micro_terminal.app/Contents/MacOS/micro_terminal
 
       - name: Generate SLSA provenance
@@ -81,21 +153,61 @@ jobs:
         with:
           subject-path: dist/*
 
-      - name: Create draft release, attach assets, publish
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ steps.vars.outputs.tag }}
           BUNDLE: ${{ steps.attest.outputs.bundle-path }}
         run: |
           set -euo pipefail
           cp "$BUNDLE" "dist/micro_terminal-${TAG}.intoto.jsonl"
-          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
-            --draft --verify-tag --generate-notes --title "micro_terminal $TAG"
-          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false \
+              --title "micro_terminal $TAG"
+          else
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --draft --generate-notes --title "micro_terminal $TAG"
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false
+          fi
 
-      - name: Clean up keychain
+      - name: Update the Homebrew tap
+        env:
+          TAP_DEPLOY_KEY: ${{ secrets.TAP_DEPLOY_KEY }}
+          TAG: ${{ steps.vars.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "${TAP_DEPLOY_KEY:-}" ]; then
+            echo "::warning::TAP_DEPLOY_KEY is not set; skipping the Homebrew tap update"
+            exit 0
+          fi
+          VERSION="${TAG#v}"
+          SHA="$(cut -d ' ' -f 1 dist/micro_terminal.dmg.sha256)"
+          eval "$(ssh-agent -s)"
+          trap 'ssh-agent -k >/dev/null 2>&1 || true' EXIT
+          printf '%s\n' "$TAP_DEPLOY_KEY" | ssh-add -
+          mkdir -p "$HOME/.ssh"
+          ssh-keyscan github.com >> "$HOME/.ssh/known_hosts" 2>/dev/null
+          TAP="$RUNNER_TEMP/homebrew-tap"
+          rm -rf "$TAP"
+          git clone --depth=1 git@github.com:ryabinski-labs/homebrew-tap.git "$TAP"
+          cd "$TAP"
+          sed -i '' -E \
+            "s/version \"[0-9.]+\"/version \"${VERSION}\"/; s/sha256 \"[0-9a-f]+\"/sha256 \"${SHA}\"/" \
+            Casks/micro-terminal.rb
+          if git diff --quiet; then
+            echo "tap already at ${VERSION}"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/micro-terminal.rb
+          git commit -m "Update micro_terminal to ${VERSION}"
+          git push origin HEAD:main
+
+      - name: Clean up the keychain and signing files
         if: always()
         run: |
           KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
           security delete-keychain "$KEYCHAIN" 2>/dev/null || true
-          rm -f "$RUNNER_TEMP/certificate.p12"
+          rm -f "$RUNNER_TEMP/certificate.p12" "$RUNNER_TEMP/private_keys/AuthKey.p8"
