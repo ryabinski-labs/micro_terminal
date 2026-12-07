@@ -9,10 +9,10 @@
 
 | Level | Scenarios | red | green | blocked | obsolete |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| unit | 60 | 0 | 60 | 0 | 0 |
-| integration | 5 | 0 | 5 | 0 | 0 |
-| acceptance | 21 | 2 | 19 | 0 | 0 |
-| **total** | **86** | 2 | 84 | 0 | 0 |
+| unit | 66 | 0 | 66 | 0 | 0 |
+| integration | 6 | 0 | 6 | 0 | 0 |
+| acceptance | 26 | 0 | 26 | 0 | 0 |
+| **total** | **98** | 0 | 98 | 0 | 0 |
 
 ## Non-goals
 
@@ -946,3 +946,79 @@
 - **Oracle:** has_selection before == true AND has_selection after == false
 - **Test doubles:** the test fixture enables mouse reporting; real app, real Option-drag, real click
 - **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_c`
+
+### REQ-029 — Trackpad and mouse-wheel scrolling matches Terminal.app - direction follows the Natural Scrolling setting in every mode, trackpad scrolling moves the scrollback point by point, and full-screen programs without mouse reporting receive arrow keys.
+
+**Priority:** P1 · **Type:** functional · **PRD:** §5 S6 (scroll back with the trackpad); user report 2026-12-07 (scrolling is jerky; directionality must match Terminal.app)
+
+#### SC-029-a — Scroll gestures route to wheel reports, arrow keys, or scrollback  `unit` `green`
+
+- **Given** each combination of mouse reporting, alternate screen, and the Option key
+- **When** the scroll target is chosen
+- **Then** mouse reporting gets wheel reports, the alternate screen without reporting gets arrow keys, everything else and any Option-scroll gets the scrollback
+- **Oracle:** target == mouseReports | arrowKeys | scrollback per the table in the test
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_a`
+
+#### SC-029-b — Precise deltas are points and wheel deltas are lines  `unit` `green`
+
+- **Given** a 17-point line height
+- **When** a 3.5-point trackpad delta and a -2 line wheel delta are converted
+- **Then** they become 3.5 and -34 points
+- **Oracle:** points == 3.5 AND points == -34
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_b`
+
+#### SC-029-c — Small trackpad deltas add up instead of rounding to zero  `unit` `green`
+
+- **Given** a scroll position at the live bottom and a 17-point line height
+- **When** ten 3-point deltas arrive
+- **Then** the position is 30 points, one whole line plus 13 points
+- **Oracle:** points == 30 AND lines == 1 AND fraction == 13
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_c`
+
+#### SC-029-d — The scroll position clamps to both ends without a partial line  `unit` `green`
+
+- **Given** 10 lines of scrollback
+- **When** the user scrolls far past the bottom, then far past the top, then back 8.5 points
+- **Then** the position stops at 0, then at exactly 10 lines, then sits at 9 lines plus 8.5 points
+- **Oracle:** points == 0; lines == 10 AND fraction == 0; lines == 9 AND fraction == 8.5
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_d`
+
+#### SC-029-e — Wheel reports and arrow keys step once per line height and reset on reversal  `unit` `green`
+
+- **Given** a step accumulator and a 17-point line height
+- **When** deltas of 10, 10, 30, -5, -12 points arrive
+- **Then** steps are 0, 1, 1, 0, -1; the remainder carries forward and is dropped when the direction flips
+- **Oracle:** steps == [0, 1, 1, 0, -1]
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_e`
+
+#### SC-029-f — The partly revealed line above the viewport is hit-testable  `unit` `green`
+
+- **Given** 10 rows of 17 points with top line 50 and the content shifted down 8 points
+- **When** points at the very top, the bottom, and inside the first full row are mapped to cells
+- **Then** they map to lines 49, 59, and 50
+- **Oracle:** line == 49; line == 59; line == 50
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_f`
+
+#### SC-029-g — Scrolling in less or man sends arrow keys  `acceptance` `green`
+
+- **Given** a program on the alternate screen without mouse reporting that records its input
+- **When** the user scrolls 60 points up, 30 points down, then 2 notches up on a wheel
+- **Then** the program receives floor(60/ch) Up arrows, floor(30/ch) Down arrows, then 2 Up arrows, and the scrollback does not move
+- **Oracle:** received bytes == expected arrow sequence AND scroll_lines == 0
+- **Test doubles:** real app; the harness delivers synthetic NSEvent scroll events through scrollWheel(with:)
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_029_g`
+
+#### SC-029-h — Trackpad scrolling moves the shell scrollback point by point  `acceptance` `green`
+
+- **Given** the built app after `seq 1 300`
+- **When** ten 3-point trackpad deltas arrive, then a large downward scroll, then 3 wheel notches up
+- **Then** the view moved exactly 30 points up, returned to the live bottom, then sits exactly 3 lines up
+- **Oracle:** lines*ch + fraction == 30; lines == 0 AND fraction == 0; lines == 3 AND fraction == 0
+- **Test doubles:** real app; the harness delivers synthetic NSEvent scroll events through scrollWheel(with:)
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_029_h`

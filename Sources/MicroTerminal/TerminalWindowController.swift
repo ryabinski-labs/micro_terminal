@@ -33,8 +33,13 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     var selectionStart: (line: Int, col: Int)?
     var selectionEnd: (line: Int, col: Int)?
 
-    // Scrolling: 0 = live at the bottom; N = N scrollback lines from the bottom.
-    var scrollOffset = 0
+    // Scrolling: 0 = live at the bottom; N = N scrollback lines from the bottom, plus
+    // `scrollFraction` points of the line above for point-precise trackpad scrolling.
+    var scrollPosition = ScrollPosition()
+    var scrollOffset: Int {
+        get { scrollPosition.lines }
+        set { scrollPosition.jump(toLines: newValue) }
+    }
 
     private var readSource: DispatchSourceRead?
     /// Tracks the suspend/resume balance. A dispatch source must be resumed before it is
@@ -713,10 +718,43 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         max(0, terminal.scrollback.count - scrollOffset)
     }
 
+    /// How far, in whole points, the content is drawn below the line grid: the partly
+    /// revealed line above `topVisibleLine`. Whole points keep glyphs crisp on the
+    /// 1x backing layer.
+    var scrollShift: CGFloat {
+        let ch = CGFloat(max(1, Int(renderer.cellSize.height)))
+        return min(CGFloat(scrollPosition.fraction).rounded(), ch)
+    }
+
     func scroll(by lines: Int) {
-        let maxOffset = terminal.scrollback.count
-        scrollOffset = min(max(0, scrollOffset + lines), maxOffset)
-        view.needsDisplay = true
+        scroll(byPoints: Double(lines) * Double(max(1, Int(renderer.cellSize.height))))
+    }
+
+    /// Point-precise scrollback scroll (REQ-029). Positive = toward older lines.
+    func scroll(byPoints points: Double) {
+        let before = scrollPosition
+        scrollPosition.scroll(byPoints: points,
+                              lineHeight: Double(max(1, Int(renderer.cellSize.height))),
+                              maxLines: terminal.scrollback.count)
+        if scrollPosition != before { view.needsDisplay = true }
+    }
+
+    /// Alternate-screen scrolling without mouse reporting (less, man): Terminal.app's
+    /// "Scroll alternate screen" sends one Up or Down arrow per line scrolled.
+    func sendScrollArrows(_ steps: Int) {
+        guard steps != 0 else { return }
+        let one = arrowBytes(steps > 0 ? 0x41 : 0x42)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(one.count * abs(steps))
+        for _ in 0..<abs(steps) { bytes += one }
+        session.write(bytes)
+    }
+
+    /// The line drawn partly above the grid while `scrollShift > 0`.
+    func lineAboveViewport() -> Line {
+        let index = topVisibleLine - 1
+        guard index >= 0, index < terminal.scrollback.count else { return Line() }
+        return terminal.scrollback.line(index)
     }
 
     func visibleLines() -> [Line] {

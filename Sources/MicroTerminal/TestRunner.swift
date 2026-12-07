@@ -102,6 +102,15 @@ final class TestRunner {
             let modifiers: NSEvent.ModifierFlags = (step["modifiers"] as? String) == "option" ? [.option] : []
             window.view.debugDrag(fromCol: fc, fromRow: fr, toCol: tc, toRow: tr,
                                   modifiers: modifiers)
+        case "scroll":
+            // One synthetic scroll event per entry of "points" (REQ-029).
+            guard let window = window(step), let points = step["points"] as? [Int] else { return }
+            let modifiers: NSEvent.ModifierFlags = (step["modifiers"] as? String) == "option" ? [.option] : []
+            for delta in points {
+                window.view.debugScroll(points: delta, precise: step["precise"] as? Bool ?? true,
+                                        modifiers: modifiers)
+            }
+            pumpFor(0.2)
         case "drop":
             guard let window = window(step), let paths = step["paths"] as? [String] else { return }
             window.view.debugDrop(paths: paths)
@@ -159,6 +168,9 @@ final class TestRunner {
             entry["content_layout"] = NSStringFromRect(window.window.contentLayoutRect)
             entry["drag_types"] = window.view.registeredDraggedTypes.map(\.rawValue)
             entry["has_selection"] = window.selectionStart != nil && window.selectionEnd != nil
+            entry["scroll_lines"] = window.scrollPosition.lines
+            entry["scroll_fraction"] = window.scrollPosition.fraction
+            entry["cell_height"] = Int(window.renderer.cellSize.height)
             if let start = window.lastCommandStart {
                 // Time from the command starting to its last output, not to the mark:
                 // wait_idle and the settle trim are test overhead, not cat time.

@@ -444,4 +444,68 @@ struct AcceptanceTests {
         let report = app.waitForReport(timeout: 20) { $0.marks?["survived"] != nil }
         #expect(report?.marks?["survived"] != nil, "app crashed or stalled on shell exit")
     }
+
+    // SC-029-g Scrolling in a full-screen program without mouse reporting (less, man)
+    // sends arrow keys, one per line height of movement, like Terminal.app's default
+    // "Scroll alternate screen". A notched wheel sends one arrow per line unit.
+    @Test
+    func TestSC_029_g() throws {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("scroll-probe-\(UUID().uuidString).bin")
+        let probe = repoRoot.appendingPathComponent("Tests/Fixtures/scroll_probe.py").path
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "SCROLL_PROBE_OUT=\(out.path) /usr/bin/python3 \(probe)"],
+            ["op": "wait", "seconds": 1.5],
+            ["op": "mark", "name": "ready"],
+            ["op": "scroll", "window": 0, "points": Array(repeating: 6, count: 10)],    // 60 pt up
+            ["op": "scroll", "window": 0, "points": Array(repeating: -6, count: 5)],    // 30 pt down
+            ["op": "scroll", "window": 0, "points": [2], "precise": false],             // 2 wheel lines up
+            ["op": "wait", "seconds": 5],
+            ["op": "mark", "name": "done"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["done"] != nil }
+        let ch = try #require(report?.marks?["ready"]?.cell_height)
+        let up = "\u{1B}[A", down = "\u{1B}[B"
+        let expected = String(repeating: up, count: 60 / ch) + String(repeating: down, count: 30 / ch)
+            + String(repeating: up, count: 2)
+        let received = (try? String(contentsOf: out, encoding: .utf8)) ?? "<no probe output>"
+        #expect(received == expected)
+        // The scrollback itself must not move while a full-screen program owns the screen.
+        #expect(report?.marks?["done"]?.scroll_lines == 0)
+    }
+
+    // SC-029-h (regression) Small trackpad deltas scroll the shell's scrollback point by
+    // point instead of being rounded away (2026-12-07 "jerky" report), and a notched
+    // wheel scrolls whole lines.
+    @Test
+    func TestSC_029_h() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": "seq 1 300"],
+            ["op": "wait_idle", "window": 0, "seconds": 1],
+            ["op": "scroll", "window": 0, "points": Array(repeating: 3, count: 10)],    // 30 pt up
+            ["op": "mark", "name": "smooth"],
+            ["op": "scroll", "window": 0, "points": [-10_000]],
+            ["op": "mark", "name": "bottom"],
+            ["op": "scroll", "window": 0, "points": [3], "precise": false],
+            ["op": "mark", "name": "wheel"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["wheel"] != nil }
+        let smooth = try #require(report?.marks?["smooth"])
+        let ch = Double(try #require(smooth.cell_height))
+        let travelled = Double(smooth.scroll_lines ?? 0) * ch + (smooth.scroll_fraction ?? 0)
+        #expect(travelled == 30, "ten 3-pt deltas moved \(travelled) pt")
+        #expect(report?.marks?["bottom"]?.scroll_lines == 0)
+        #expect(report?.marks?["bottom"]?.scroll_fraction == 0)
+        #expect(report?.marks?["wheel"]?.scroll_lines == 3)
+        #expect(report?.marks?["wheel"]?.scroll_fraction == 0)
+    }
 }
