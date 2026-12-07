@@ -259,6 +259,10 @@ final class TerminalView: NSView {
     /// pair the release and to send drag motion. nil when the click is a text selection.
     private var mouseReportButton: Int?
     private var lastMouseCell: (line: Int, col: Int)?
+    /// Cell where the current drag selection began. A plain click only sets this;
+    /// the selection itself is created by the first `mouseDragged`, so clicking to
+    /// dismiss a selection does not leave a one-cell highlight behind.
+    private var selectionAnchor: (line: Int, col: Int)?
     /// Draws an accent border while a file or image is dragged over the terminal.
     private var isDropTarget = false
 
@@ -267,6 +271,12 @@ final class TerminalView: NSView {
         // Clicking the terminal must reclaim first responder so keys and Cmd-C work
         // after interacting with another window or the menu.
         window?.makeFirstResponder(self)
+        // Every click dismisses the previous selection, including clicks forwarded to
+        // a program with mouse reporting on. In a full-screen TUI those clicks never
+        // reach the selection code below, which left a selection made before or with
+        // Option stuck on screen with no way to clear it (2026-12-06 report).
+        controller.clearSelection()
+        selectionAnchor = nil
         let cell = cellFor(event)
         if sendMouse(event, button: 0, press: true) {
             mouseReportButton = 0
@@ -279,9 +289,7 @@ final class TerminalView: NSView {
         case 3...:
             controller.selectLine(atLine: cell.line)
         default:
-            controller.selectionStart = cell
-            controller.selectionEnd = cell
-            needsDisplay = true
+            selectionAnchor = cell
         }
     }
 
@@ -295,11 +303,15 @@ final class TerminalView: NSView {
             lastMouseCell = cell
             return
         }
+        if controller.selectionStart == nil, let anchor = selectionAnchor {
+            controller.selectionStart = anchor
+        }
         controller.selectionEnd = cellFor(event)
         needsDisplay = true
     }
 
     override func mouseUp(with event: NSEvent) {
+        selectionAnchor = nil
         guard let button = mouseReportButton else { return }
         _ = sendMouse(event, button: button, press: false)
         mouseReportButton = nil
@@ -307,6 +319,7 @@ final class TerminalView: NSView {
     }
 
     override func rightMouseDown(with event: NSEvent) {
+        controller?.clearSelection()
         if sendMouse(event, button: 2, press: true) {
             mouseReportButton = 2
             lastMouseCell = cellFor(event)
@@ -396,13 +409,16 @@ final class TerminalView: NSView {
     }
 
     /// Test hook: synthesize a press-drag-release selection from one cell to another.
-    func debugDrag(fromCol: Int, fromRow: Int, toCol: Int, toRow: Int) {
+    /// `modifiers` carries Option so the drag still selects while the program has
+    /// xterm mouse reporting enabled (SC-028-c).
+    func debugDrag(fromCol: Int, fromRow: Int, toCol: Int, toRow: Int,
+                   modifiers: NSEvent.ModifierFlags = []) {
         guard let window,
               let start = debugPoint(col: fromCol, row: fromRow, yOffset: 15),
               let end = debugPoint(col: toCol, row: toRow, yOffset: 8) else { return }
         let now = ProcessInfo.processInfo.systemUptime
         func event(_ type: NSEvent.EventType, _ point: NSPoint, _ pressure: Float) -> NSEvent? {
-            NSEvent.mouseEvent(with: type, location: point, modifierFlags: [], timestamp: now,
+            NSEvent.mouseEvent(with: type, location: point, modifierFlags: modifiers, timestamp: now,
                                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
                                clickCount: 1, pressure: pressure)
         }

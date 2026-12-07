@@ -299,6 +299,78 @@ struct AcceptanceTests {
         #expect(report?.copied_text == "ci_queue_autoscale.py")
     }
 
+    // SC-028-a A click clears a drag selection instead of leaving a one-cell highlight.
+    @Test
+    func TestSC_028_a() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "clear; printf 'alpha\\nci_queue_autoscale.py\\nclaude_quota.py\\n'"],
+            ["op": "wait", "seconds": 1],
+            ["op": "drag", "window": 0, "from_col": 0, "from_row": 1,
+             "to_col": 20, "to_row": 1],
+            ["op": "mark", "name": "selected"],
+            ["op": "click", "window": 0, "col": 4, "row": 2, "y_offset": 15],
+            ["op": "mark", "name": "dismissed"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["dismissed"] != nil }
+        #expect(report?.marks?["selected"]?.has_selection == true)
+        #expect(report?.marks?["dismissed"]?.has_selection == false)
+    }
+
+    // SC-028-b Typing clears the selection; the keystroke belongs to the program, so
+    // the old highlight must not stay pinned to stale text.
+    @Test
+    func TestSC_028_b() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0,
+             "command": "clear; printf 'alpha\\nci_queue_autoscale.py\\nclaude_quota.py\\n'"],
+            ["op": "wait", "seconds": 1],
+            ["op": "drag", "window": 0, "from_col": 0, "from_row": 1,
+             "to_col": 20, "to_row": 1],
+            ["op": "mark", "name": "selected"],
+            ["op": "type", "window": 0, "count": 1],
+            ["op": "mark", "name": "dismissed"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["dismissed"] != nil }
+        #expect(report?.marks?["selected"]?.has_selection == true)
+        #expect(report?.marks?["dismissed"]?.has_selection == false)
+    }
+
+    // SC-028-c The 2026-12-06 report: select with Option while a full-screen program
+    // owns the mouse, then click. The program swallows the click but the selection
+    // must still be dismissed instead of staying on screen forever.
+    @Test
+    func TestSC_028_c() throws {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mouse-probe-\(UUID().uuidString).bin")
+        let probe = repoRoot.appendingPathComponent("Tests/Fixtures/mouse_probe.py").path
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "run", "window": 0,
+             "command": "MOUSE_PROBE_OUT=\(out.path) /usr/bin/python3 \(probe)"],
+            ["op": "wait", "seconds": 1],
+            ["op": "drag", "window": 0, "from_col": 0, "from_row": 0,
+             "to_col": 20, "to_row": 1, "modifiers": "option"],
+            ["op": "mark", "name": "selected"],
+            ["op": "click", "window": 0, "col": 2, "row": 2, "y_offset": 15],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "dismissed"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["dismissed"] != nil }
+        #expect(report?.marks?["selected"]?.has_selection == true)
+        #expect(report?.marks?["dismissed"]?.has_selection == false)
+    }
+
     // SC-026-d Drop an image file with a space in its name, press Return, and verify the
     // shell received the exact quoted path (the executable test image records "$0").
     @Test

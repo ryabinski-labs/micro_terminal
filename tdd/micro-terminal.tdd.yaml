@@ -1136,3 +1136,43 @@ requirements:
         doubles: none — real pasteboard, real app shell; NSDraggingInfo itself is not constructed
         status: green
         notes: "This is the regression test for the 1.0.2-1.0.3 live drag failure: the view had never called registerForDraggedTypes, so Finder drops were rejected before the drop code ran."
+  # ---------------------------------------------------------------- S7 selection dismissal
+  - id: REQ-028
+    text: A click, keystroke, paste, or file drop dismisses the current selection, including when a full-screen program owns the mouse.
+    priority: P1
+    type: functional
+    prd_ref: "§6 selection; user report 2026-12-06 (selection stuck with no way to clear)"
+    scenarios:
+      - id: SC-028-a
+        red_verified: "2026-12-06"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_a
+        level: acceptance
+        title: A click clears a drag selection instead of leaving a one-cell highlight
+        given: the built app showing three lines of text with the second line drag-selected
+        when: the user clicks a different row
+        then: the selection is gone; the click does not leave a one-cell selection behind
+        oracle: has_selection before == true AND has_selection after == false
+        doubles: none — real app, real mouse events
+        status: green
+      - id: SC-028-b
+        red_verified: "2026-12-06"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_b
+        level: acceptance
+        title: Typing clears the selection
+        given: the built app with a drag-selected line
+        when: a keystroke is delivered to the terminal view
+        then: the old highlight is dismissed before the key reaches the program
+        oracle: has_selection before == true AND has_selection after == false
+        doubles: real app; the harness injects one synthetic keystroke (the same path as SC-017-a)
+        status: green
+      - id: SC-028-c
+        red_verified: "2026-12-06"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_c
+        level: acceptance
+        title: A click forwarded to a mouse-reporting program still clears the selection
+        given: a program that enabled xterm mouse reporting and a selection made with Option-drag
+        when: the user clicks in the terminal and the program receives the click
+        then: the selection is dismissed as well; the click cannot leave the highlight stuck
+        oracle: has_selection before == true AND has_selection after == false
+        doubles: the test fixture enables mouse reporting; real app, real Option-drag, real click
+        status: green

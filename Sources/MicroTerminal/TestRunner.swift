@@ -99,7 +99,9 @@ final class TestRunner {
             guard let window = window(step), let fc = step["from_col"] as? Int,
                   let fr = step["from_row"] as? Int, let tc = step["to_col"] as? Int,
                   let tr = step["to_row"] as? Int else { return }
-            window.view.debugDrag(fromCol: fc, fromRow: fr, toCol: tc, toRow: tr)
+            let modifiers: NSEvent.ModifierFlags = (step["modifiers"] as? String) == "option" ? [.option] : []
+            window.view.debugDrag(fromCol: fc, fromRow: fr, toCol: tc, toRow: tr,
+                                  modifiers: modifiers)
         case "drop":
             guard let window = window(step), let paths = step["paths"] as? [String] else { return }
             window.view.debugDrop(paths: paths)
@@ -156,6 +158,7 @@ final class TestRunner {
             entry["content_view_frame"] = NSStringFromRect(window.window.contentView?.frame ?? .zero)
             entry["content_layout"] = NSStringFromRect(window.window.contentLayoutRect)
             entry["drag_types"] = window.view.registeredDraggedTypes.map(\.rawValue)
+            entry["has_selection"] = window.selectionStart != nil && window.selectionEnd != nil
             if let start = window.lastCommandStart {
                 // Time from the command starting to its last output, not to the mark:
                 // wait_idle and the settle trim are test overhead, not cat time.

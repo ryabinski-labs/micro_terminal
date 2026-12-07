@@ -378,6 +378,10 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     func handleKey(_ event: NSEvent) {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         if flags.contains(.command) { return } // menu shortcuts never reach the pty
+        // A keystroke is aimed at the running program, so an old selection no longer
+        // reflects what the user is interacting with. This is the keyboard escape
+        // hatch when a mouse-reporting TUI owns the pointer (2026-12-06 report).
+        clearSelection()
         if store.config.optionAsMeta && flags.contains(.option),
            let chars = event.charactersIgnoringModifiers, !chars.isEmpty {
             var bytes: [UInt8] = [0x1B]
@@ -429,6 +433,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     func insertDropped(paths: [String]) {
         let bytes = FileDrop.encode(paths: paths)
         guard !bytes.isEmpty else { return }
+        clearSelection()
         session.write(bytes)
         noteActivity()
         view.needsDisplay = true
@@ -746,6 +751,14 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         return terminal.line(row: lineIndex - terminal.scrollback.count).text
     }
 
+    /// Drop the current selection and repaint so the blue highlight disappears.
+    func clearSelection() {
+        guard selectionStart != nil || selectionEnd != nil else { return }
+        selectionStart = nil
+        selectionEnd = nil
+        view.needsDisplay = true
+    }
+
     /// Double-click: select the whitespace-delimited word under the pointer.
     func selectWord(atLine line: Int, column: Int) {
         let text = lineText(at: line)
@@ -807,6 +820,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
 
     func pasteClipboard() {
         guard let text = NSPasteboard.general.string(forType: .string) else { return }
+        clearSelection()
         session.write(terminal.encodePaste(text))
         noteActivity()
     }
