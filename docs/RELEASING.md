@@ -65,6 +65,15 @@ later tags once the secrets above are configured. v1.0.5 adds the vttest fixes a
 fix (SIGTRAP on backwards clock steps) on top of v1.0.5, built and notarized locally the
 same way.
 
+## v1.0.7 note
+
+v1.0.7 (2026-12-07) was also built and notarized locally with
+`Developer ID Application: VectraSEO LLC (22VB9YF83M)` and the `micro_terminal-notary`
+keychain profile. The repository Actions signing secrets are still unset, so the
+tag-driven Release workflow would fail at the Developer ID import. Configure the seven
+secrets above to make the next tag publish through CD.
+
+
 ## Local unsigned DMG
 
 `./scripts/make-dmg.sh --universal` without `CODESIGN_IDENTITY` produces

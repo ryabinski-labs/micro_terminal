@@ -6,6 +6,10 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.7] - 2026-12-07
+
+Signed, notarized, stapled universal DMG published.
+
 ### Fixed
 
 - Output from tools that use the kitty keyboard protocol no longer disappears. A
