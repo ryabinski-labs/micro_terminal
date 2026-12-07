@@ -77,6 +77,12 @@ public final class Terminal {
     private var csiParams: [Int] = []
     private var csiCurrent = 0
     private var csiPrivate = false
+    /// The private marker byte after `CSI` (`?`, `>`, `<`, `=`), if any. Only `?`
+    /// switches on the DEC-private command set; the others select terminal extensions
+    /// (xterm modifyOtherKeys, kitty keyboard protocol) that this emulator does not
+    /// implement. They must never be dispatched as their unmarked counterpart: a
+    /// program's `CSI < u` (kitty keyboard pop) is not `CSI u` (restore cursor).
+    private var csiMarker: UInt8?
     private var oscBuffer: [UInt8] = []
     private var oscPendingST = false
     private var dcsPendingST = false
@@ -389,6 +395,7 @@ public final class Terminal {
         csiParams = []
         csiCurrent = 0
         csiPrivate = false
+        csiMarker = nil
     }
 
     private func csiByte(_ b: UInt8) {
@@ -400,8 +407,9 @@ public final class Terminal {
             csiCurrent = 0
         case UInt8(ascii: "?"):
             csiPrivate = true
+            csiMarker = b
         case UInt8(ascii: ">"), UInt8(ascii: "<"), UInt8(ascii: "="):
-            break // private-use markers; only '?' changes parsing
+            csiMarker = b // private/extension marker; see dispatchCSI
         case 0x20...0x2F:
             break // intermediates: ignored
         case 0x40...0x7E:
@@ -829,6 +837,13 @@ public final class Terminal {
     }
 
     private func dispatchCSI(final: UInt8) {
+        // Only `?` selects the DEC-private command set. Sequences with a `>`, `<`, or
+        // `=` marker are terminal extensions (xterm modifyOtherKeys, kitty keyboard)
+        // that this emulator does not implement; they must be ignored rather than
+        // dispatched as the unmarked command. `ESC[<u` is kitty keyboard pop, not
+        // cursor restore — treating it as restore moved the cursor into the output and
+        // the shell prompt's `ESC[J` then erased the command's output (2026-12-07).
+        if let marker = csiMarker, marker != UInt8(ascii: "?") { return }
         switch final {
         case UInt8(ascii: "A"): moveCursor(row: cursorRow - param(0, 1), col: cursorCol)
         case UInt8(ascii: "B"): moveCursor(row: cursorRow + param(0, 1), col: cursorCol)
@@ -873,7 +888,7 @@ public final class Terminal {
             savedCursorRow = cursorRow
             savedCursorCol = cursorCol
         case UInt8(ascii: "u"):
-            moveCursor(row: savedCursorRow, col: savedCursorCol)
+            if csiMarker == nil { moveCursor(row: savedCursorRow, col: savedCursorCol) }
         case UInt8(ascii: "m"):
             applySGR(csiParams.isEmpty ? [0] : csiParams)
         case UInt8(ascii: "n"):

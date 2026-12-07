@@ -508,4 +508,28 @@ struct AcceptanceTests {
         #expect(report?.marks?["wheel"]?.scroll_lines == 3)
         #expect(report?.marks?["wheel"]?.scroll_fraction == 0)
     }
+
+    // SC-030-c (regression) Running the captured `claude mcp list` session in the real
+    // app keeps every server line on screen. Oracle: the visible-text mark has all seven
+    // "Connected" rows; the old ESC[<u-as-restore bug let the next prompt erase them.
+    @Test
+    func TestSC_030_c() throws {
+        let fixture = repoRoot.appendingPathComponent("Tests/Fixtures/claude-mcp-list.pty").path
+        let app = try AppHarness(script: [
+            ["op": "open_window", "cols": 80, "rows": 24],
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": "cat \(fixture)"],
+            ["op": "wait_idle", "window": 0, "seconds": 1],
+            ["op": "mark", "name": "after"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["after"] != nil }
+        let text = try #require(report?.marks?["after"]?.visible_text)
+        let screen = text.split(separator: "\n").map(String.init)
+        #expect(screen.contains { $0.contains("chrome-devtools: npx -y") })
+        #expect(screen.contains { $0.contains("higgsfield: https://mcp.higgsfield.ai/mcp (HTTP) - ✔ Connected") })
+        #expect(screen.contains { $0.contains("folio: https://api.folioinbox.com/mcp (HTTP) - ✔ Connected") })
+        #expect(screen.filter { $0.contains("✔ Connected") }.count == 7)
+    }
 }
