@@ -23,6 +23,7 @@ struct AppReport: Decodable {
         let redraw_ms: Double?
         let elapsed_s: Double?
         let drag_types: [String]?
+        let has_selection: Bool?
     }
     let first_prompt_ms: Double?
     let marks: [String: Mark]?

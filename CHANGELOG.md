@@ -4,6 +4,16 @@ All notable changes to micro_terminal are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Fixed
+
+- Clicking anywhere now dismisses the text selection, including when a full-screen
+  program has xterm mouse reporting on and receives the click itself. Such a click used
+  to leave the highlight stuck on screen with no way to clear it. Typing, pasting, or
+  dropping a file also clears the old highlight, and a plain click no longer leaves a
+  one-cell selection behind.
+
 ## [1.0.6] - 2026-12-06
 
 Signed, notarized, stapled universal DMG published.

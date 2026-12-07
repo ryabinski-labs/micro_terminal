@@ -915,3 +915,34 @@
 - **Oracle:** drag_types contains "public.file-url" AND the marker equals the image path
 - **Test doubles:** none — real pasteboard, real app shell; NSDraggingInfo itself is not constructed
 - **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_026_e`
+
+### REQ-028 — A click, keystroke, paste, or file drop dismisses the current selection, including when a full-screen program owns the mouse.
+
+**Priority:** P1 · **Type:** functional · **PRD:** §6 selection; user report 2026-12-06 (selection stuck with no way to clear)
+
+#### SC-028-a — A click clears a drag selection instead of leaving a one-cell highlight  `acceptance` `green`
+
+- **Given** the built app showing three lines of text with the second line drag-selected
+- **When** the user clicks a different row
+- **Then** the selection is gone; the click does not leave a one-cell selection behind
+- **Oracle:** has_selection before == true AND has_selection after == false
+- **Test doubles:** none — real app, real mouse events
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_a`
+
+#### SC-028-b — Typing clears the selection  `acceptance` `green`
+
+- **Given** the built app with a drag-selected line
+- **When** a keystroke is delivered to the terminal view
+- **Then** the old highlight is dismissed before the key reaches the program
+- **Oracle:** has_selection before == true AND has_selection after == false
+- **Test doubles:** real app; the harness injects one synthetic keystroke (the same path as SC-017-a)
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_b`
+
+#### SC-028-c — A click forwarded to a mouse-reporting program still clears the selection  `acceptance` `green`
+
+- **Given** a program that enabled xterm mouse reporting and a selection made with Option-drag
+- **When** the user clicks in the terminal and the program receives the click
+- **Then** the selection is dismissed as well; the click cannot leave the highlight stuck
+- **Oracle:** has_selection before == true AND has_selection after == false
+- **Test doubles:** the test fixture enables mouse reporting; real app, real Option-drag, real click
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_028_c`
