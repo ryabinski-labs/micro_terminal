@@ -195,4 +195,199 @@ import Testing
         #expect(t.cursor == CursorPosition(row: 11, col: 14))
         #expect(t.scrollback.count == 0)
     }
+
+    // Ultraviolet / Bubbletea v2 (used by agy) relies on xterm-256color cursor/edit
+    // optimizations: VPA (CSI d), HPA (CSI `), HPR (CSI a), VPR (CSI e), CHT (CSI I),
+    // CBT (CSI Z), DECST8C (CSI ? 5 W), ECH (CSI X), and REP (CSI b). Missing any of
+    // these desynchronizes the TUI's cursor tracker from the emulator and causes lines
+    // to overwrite each other.
+    @Test
+    func TestUltravioletPositioningAndEditSequences() {
+        let t = Terminal(cols: 80, rows: 10)
+        // VPA (CSI d) moves vertically while keeping column; HPA (CSI `) moves horizontally.
+        t.feed("\(ESC)[1;15H\(ESC)[4dX\(ESC)[3`Y")
+        #expect(t.text(row: 3) == "  Y           X")
+        #expect(t.cursor == CursorPosition(row: 3, col: 3))
+
+        // HPR (CSI a) and VPR (CSI e) move relatively like CUF / CUD.
+        t.feed("\(ESC)[5a\(ESC)[2eZ")
+        #expect(t.cursor == CursorPosition(row: 5, col: 9))
+        #expect(t.text(row: 5) == "        Z")
+
+        // CHT (CSI I) and CBT (CSI Z) jump across 8-column tab stops (reset by DECST8C).
+        t.feed("\(ESC)[?5W\(ESC)[1;1H\(ESC)[3IA\(ESC)[2ZB")
+        // Start col 0 -> 3 tabs forward = col 24 -> write A (col 25) -> 2 tabs back: 24, 16 -> write B
+        #expect(t.text(row: 0) == "                B       A")
+        #expect(t.cursor == CursorPosition(row: 0, col: 17))
+
+        // REP (CSI b) repeats the preceding graphic character and advances the cursor.
+        t.feed("\(ESC)[2;1H-\(ESC)[9b>")
+        #expect(t.text(row: 1) == "---------->")
+        #expect(t.cursor == CursorPosition(row: 1, col: 11))
+
+        // ECH (CSI X) erases N cells at cursor without moving cursor.
+        t.feed("\(ESC)[2;3H\(ESC)[4X")
+        #expect(t.text(row: 1) == "--    ---->")
+        #expect(t.cursor == CursorPosition(row: 1, col: 2))
+    }
+
+    // Inline TUI redraw simulation (agy): a full-width status line updates via CBT/CHT/ECH/REP
+    // while typing on a prompt below must keep every line in place without wrapping or drifting.
+    @Test
+    func TestInlineTUIRedrawDoesNotDriftOrOverlap() {
+        let t = Terminal(cols: 60, rows: 10)
+        // Draw spinner row, divider (using REP), and prompt row.
+        t.feed("\(ESC)[?5W")
+        t.feed("0/6 steps: checking server trust boundaries...          9s\r\n")
+        t.feed("-\(ESC)[59b\r\n")
+        t.feed("> And by that I mean the functio")
+        #expect(t.cursor == CursorPosition(row: 2, col: 32))
+
+        // Redraw spinner: jump up 2 rows (still col 32), jump back 3 tab stops (col 8) with CBT,
+        // update text, jump forward 6 tab stops with CHT, erase old suffix with ECH, write "15s".
+        t.feed("\(ESC)[2A\(ESC)[3Z") // row 0, col 8
+        #expect(t.cursor == CursorPosition(row: 0, col: 8))
+        t.feed("s: checking server trust")
+        t.feed("\(ESC)[56G\(ESC)[4X15s")
+
+        // Jump back down to prompt row using VPA + HPA and finish typing.
+        t.feed("\(ESC)[3d\(ESC)[33`nality of the waf")
+
+        #expect(t.text(row: 0) == "0/6 steps: checking server trust boundaries...         15s")
+        #expect(t.text(row: 1) == String(repeating: "-", count: 60))
+        #expect(t.text(row: 2) == "> And by that I mean the functionality of the waf")
+        #expect(t.text(row: 3) == "")
+        #expect(t.cursor == CursorPosition(row: 2, col: 49))
+    }
+
+    // Delete-line (CSI M) and insert-line (CSI L) must not trap when deleting/inserting
+    // the entire remaining scroll region (including from the bottom row).
+    @Test
+    func TestInsertDeleteLinesBoundaryAndFullRegion() {
+        let t = Terminal(cols: 20, rows: 5)
+        for i in 0..<5 { t.feed("\(ESC)[\(i + 1);1Hrow\(i)") }
+        // Deleting from the bottom row previously trapped on inverted range cursorRow...(scrollBottom - count).
+        t.feed("\(ESC)[5;1H\(ESC)[M")
+        #expect(t.text(row: 4) == "")
+        // Deleting more lines than remain in the region clears through scrollBottom cleanly.
+        t.feed("\(ESC)[3;5H\(ESC)[10M")
+        #expect(t.text(row: 0) == "row0")
+        #expect(t.text(row: 1) == "row1")
+        #expect(t.text(row: 2) == "")
+        #expect(t.text(row: 3) == "")
+        #expect(t.cursor == CursorPosition(row: 2, col: 0))
+
+        // Insert lines shifts down without pushing bottom lines into scrollback.
+        t.feed("\(ESC)[1;1H\(ESC)[2L")
+        #expect(t.text(row: 0) == "")
+        #expect(t.text(row: 1) == "")
+        #expect(t.text(row: 2) == "row0")
+        #expect(t.text(row: 3) == "row1")
+        #expect(t.scrollback.count == 0)
+    }
+
+    // CSI intermediate bytes (e.g. DECRQM `$ p`, SL/SR `SP @`/`SP A`) and DEC-private `?`
+    // sequences (`?r`, `?s`) must not fall through to the unmarked command; ANSI mode 4
+    // (CSI 4 h/l) controls insert mode while DEC private `?4` does not.
+    @Test
+    func TestCSIIntermediatesPrivateGuardsAndIRM() {
+        let t = Terminal(cols: 40, rows: 10)
+        t.feed("\(ESC)[4;10Hhello")
+        let pos = t.cursor
+        // Intermediate SP before A/B/@ must be ignored, not run as CUU/CUD/ICH.
+        t.feed("\(ESC)[2 A\(ESC)[3 @\(ESC)[?2026$p\(ESC)[?1000r\(ESC)[?1000s")
+        #expect(t.cursor == pos)
+        #expect(t.text(row: 3) == "         hello")
+
+        // CSI ? 4 h is DECSCLM (not insert mode); CSI 4 h is IRM (insert mode).
+        t.feed("\(ESC)[1;1Habc\(ESC)[1;2H\(ESC)[?4hX\(ESC)[?4l")
+        #expect(t.text(row: 0) == "aXc")
+        t.feed("\(ESC)[1;2H\(ESC)[4hY\(ESC)[4l")
+        #expect(t.text(row: 0) == "aYXc")
+    }
+
+    // Colon-separated SGR subparameters (curly underline `4:3`, ITU T.416 RGB `38:2::r:g:b`,
+    // underline color `58:2::...`) must not leak subparameters as standalone SGR codes.
+    @Test
+    func TestSGRColonSubparameters() {
+        let t = Terminal(cols: 40, rows: 5)
+        t.feed("\(ESC)[4:3;38:2::10:20:30;58:2::255:0:0mX\(ESC)[4:0mY")
+        let sx = t.style(row: 0, col: 0)
+        #expect(sx.underline)
+        #expect(!sx.italic)
+        #expect(sx.fg == .rgb(10, 20, 30))
+        let sy = t.style(row: 0, col: 1)
+        #expect(!sy.underline)
+        #expect(sy.fg == .rgb(10, 20, 30))
+    }
+
+    // Zero-width combining marks and variation selectors must not advance the cursor column.
+    @Test
+    func TestZeroWidthCharactersDoNotShiftCursor() {
+        let t = Terminal(cols: 40, rows: 5)
+        t.feed("e\u{0301}!\u{FE0F}x")
+        #expect(t.cursor == CursorPosition(row: 0, col: 3))
+        #expect(t.text(row: 0) == "e!x")
+    }
+
+    // Resizing while in alternate screen keeps alternate screen active and restores
+    // primary screen on exit.
+    @Test
+    func TestResizePreservesAlternateScreen() {
+        let t = Terminal(cols: 40, rows: 10)
+        t.feed("primary")
+        t.feed("\(ESC)[?1049h\(ESC)[2J\(ESC)[Halt")
+        #expect(t.isAlternateScreen)
+        t.resize(cols: 50, rows: 12)
+        #expect(t.isAlternateScreen)
+        #expect(t.text(row: 0) == "alt")
+        t.feed("\(ESC)[?1049l")
+        #expect(!t.isAlternateScreen)
+        #expect(t.text(row: 0) == "primary")
+    }
+
+    // Overwriting either half of a wide character clears the orphaned partner cell so
+    // wide glyphs do not visually overlap adjacent ASCII text; BMP emoji presentation
+    // characters have width 2 while narrow arrows/checkmarks stay width 1.
+    @Test
+    func TestWideCharOverwriteAndEmojiWidths() {
+        let t = Terminal(cols: 20, rows: 4)
+        t.feed("日本")
+        // Overwrite trailing half of 日 (col 1) with 'X' -> col 0 becomes space.
+        t.feed("\(ESC)[1;2HX")
+        #expect(t.text(row: 0) == " X本")
+        // Overwrite lead half of 本 (col 2) with 'Y' -> col 3 becomes space (not ghost NUL).
+        t.feed("\(ESC)[1;3HY")
+        #expect(t.text(row: 0) == " XY")
+        #expect(t.cell(row: 0, col: 3).codepoint == 32)
+
+        // Emoji presentation width 2 vs narrow UI glyphs width 1.
+        #expect(Terminal.width(of: 0x2705) == 2) // ✅
+        #expect(Terminal.width(of: 0x26A1) == 2) // ⚡
+        #expect(Terminal.width(of: 0x2794) == 1) // ➜
+        #expect(Terminal.width(of: 0x2714) == 1) // ✔
+        #expect(Terminal.width(of: 0x283F) == 1) // ⠿
+    }
+
+    // DECSTBM clamps out-of-range bottom margin; origin mode offsets CUP/VPA/CPR;
+    // DECSTR (CSI ! p) resets modes and scroll margins cleanly.
+    @Test
+    func TestScrollRegionOriginModeAndDECSTR() {
+        let t = Terminal(cols: 40, rows: 10)
+        var replies: [String] = []
+        t.onResponse = { replies.append(String(decoding: $0, as: UTF8.self)) }
+
+        t.feed("\(ESC)[3;999r") // clamped to rows 3..10 (indices 2..9)
+        t.feed("\(ESC)[?6h")    // DECOM on -> home at row index 2
+        #expect(t.cursor == CursorPosition(row: 2, col: 0))
+        t.feed("\(ESC)[2;5H\(ESC)[6n") // row 2 inside region = screen row index 3
+        #expect(t.cursor == CursorPosition(row: 3, col: 4))
+        #expect(replies.last == "\(ESC)[2;5R")
+        t.feed("\(ESC)[4d") // VPA 4 inside region = screen row index 5
+        #expect(t.cursor == CursorPosition(row: 5, col: 4))
+
+        // DECSTR soft reset turns off origin mode and resets scroll margins.
+        t.feed("\(ESC)[!p\(ESC)[1;1H")
+        #expect(t.cursor == CursorPosition(row: 0, col: 0))
+    }
 }

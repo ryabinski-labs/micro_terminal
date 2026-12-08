@@ -532,4 +532,28 @@ struct AcceptanceTests {
         #expect(screen.contains { $0.contains("folio: https://api.folioinbox.com/mcp (HTTP) - ✔ Connected") })
         #expect(screen.filter { $0.contains("✔ Connected") }.count == 7)
     }
+
+    // Inline TUI redraws using ultraviolet/xterm-256color sequences (DECST8C, CHT, CBT,
+    // VPA, HPA, ECH, REP) render cleanly in the real app without needing a window resize.
+    @Test
+    func TestInlineTUIRedrawInApp() throws {
+        let cmd = """
+        /usr/bin/python3 -c 'import sys; sys.stdout.write("\\x1b[2J\\x1b[H\\x1b[?5W0/6 steps: checking trust boundaries...   9s\\r\\n-\\x1b[43b\\r\\n> And by that I mean the functio\\x1b[2A\\x1b[3Zs: checking trust\\x1b[42G\\x1b[3X15s\\x1b[3d\\x1b[33`nality of the waf\\r\\n"); sys.stdout.flush()'
+        """
+        let app = try AppHarness(script: [
+            ["op": "open_window", "cols": 80, "rows": 24],
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": cmd],
+            ["op": "wait_idle", "window": 0, "seconds": 1],
+            ["op": "mark", "name": "after"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["after"] != nil }
+        let text = try #require(report?.marks?["after"]?.visible_text)
+        let screen = text.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        #expect(screen[0] == "0/6 steps: checking trust boundaries...  15s")
+        #expect(screen[1] == String(repeating: "-", count: 44))
+        #expect(screen[2] == "> And by that I mean the functionality of the waf")
+    }
 }

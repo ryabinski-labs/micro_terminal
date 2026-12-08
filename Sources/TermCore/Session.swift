@@ -57,9 +57,10 @@ public final class PTYSession {
     public var lastExitStatus: Int32? { exitCode }
 
     public static func start(shell: String, arguments: [String] = [], directory: String,
-                             environment: [String: String] = [:]) -> PTYSession {
+                             environment: [String: String] = [:],
+                             rows: Int = 24, cols: Int = 80) -> PTYSession {
         var result = spawnOnce(shell: shell, arguments: arguments, directory: directory,
-                               environment: environment)
+                               environment: environment, rows: rows, cols: cols)
         var fallbackMessage: String?
         if let execError = result?.execError {
             var status: Int32 = 0
@@ -69,7 +70,7 @@ public final class PTYSession {
             let errText = String(cString: strerror(execError))
             fallbackMessage = "micro_terminal: could not start \(shell): \(errText); using /bin/zsh"
             result = spawnOnce(shell: "/bin/zsh", arguments: arguments, directory: directory,
-                               environment: environment)
+                               environment: environment, rows: rows, cols: cols)
         }
         guard let final = result else {
             fatalError("PTYSession: cannot spawn /bin/zsh: \(String(cString: strerror(errno)))")
@@ -89,7 +90,7 @@ public final class PTYSession {
             }
         }
         close(final.slave)
-        session.setsize(rows: 24, cols: 80)
+        session.setsize(rows: rows, cols: cols)
         return session
     }
 
@@ -102,11 +103,12 @@ public final class PTYSession {
     }
 
     private static func spawnOnce(shell: String, arguments: [String], directory: String,
-                                 environment: [String: String]) -> SpawnResult? {
+                                 environment: [String: String],
+                                 rows: Int, cols: Int) -> SpawnResult? {
         var master: Int32 = -1
         var slave: Int32 = -1
-        var win = winsize(ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0)
-        win = winsize(ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0)
+        var win = winsize(ws_row: UInt16(max(rows, 1)), ws_col: UInt16(max(cols, 1)),
+                          ws_xpixel: 0, ws_ypixel: 0)
         guard openpty(&master, &slave, nil, nil, &win) == 0 else { return nil }
         // Non-blocking master: the drain loop reads until EAGAIN instead of polling
         // before every read (SC-018-a: ~100k reads on a 100 MB cat). Writes handle
