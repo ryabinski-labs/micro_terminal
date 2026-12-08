@@ -1,6 +1,6 @@
 # Install micro_terminal
 
-micro_terminal 1.0.7 runs on macOS 14 Sonoma or newer, on Apple silicon and Intel Macs.
+micro_terminal 1.0.8 runs on macOS 14 Sonoma or newer, on Apple silicon and Intel Macs.
 The release is signed with a Developer ID, notarized by Apple, and stapled, so Gatekeeper
 opens it without a bypass. It has no runtime dependencies.
 
@@ -56,7 +56,7 @@ brew list --cask micro-terminal
 /usr/sbin/spctl -a -vv /Applications/micro_terminal.app
 ```
 
-The version should be 1.0.7. `spctl` should report `accepted` and
+The version should be 1.0.8. `spctl` should report `accepted` and
 `source=Notarized Developer ID`.
 
 The cask installs the app, not a command in your `PATH`. Open it from Applications, or run
@@ -84,7 +84,7 @@ want a clean reset. If no other cask uses the tap, remove it with
 ## Install from the DMG
 
 Download `micro_terminal.dmg` from the
-[v1.0.7 release](https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.7).
+[v1.0.8 release](https://github.com/ryabinski-labs/micro_terminal/releases/tag/v1.0.8).
 The release also publishes `micro_terminal.dmg.sha256`.
 
 1. Open the DMG.
@@ -103,10 +103,10 @@ shasum -a 256 ~/Downloads/micro_terminal.dmg
 /usr/sbin/spctl -a -vv -t open --context context:primary-signature ~/Downloads/micro_terminal.dmg
 ```
 
-The SHA-256 for 1.0.7 is:
+The SHA-256 for 1.0.8 is:
 
 ```text
-254a5ebf82853148aada499b811d25a767d4042fb0ad1bc3e7244dee1681ea08
+e0a952bf15a1f0425de9cd0b32053b1f7eb75e09159e52195f4b9925a8b772df
 ```
 
 `spctl` should report `accepted` and `source=Notarized Developer ID`. If the hash or the
@@ -204,7 +204,7 @@ brew update
 ### `micro_terminal` is not a command
 
 The cask installs an app bundle, not a shell command. Open it from Applications, or run
-`open -a micro_terminal`. There is no separate CLI in 1.0.7.
+`open -a micro_terminal`. There is no separate CLI in 1.0.8.
 
 ### macOS says the app cannot be verified
 
@@ -232,7 +232,7 @@ again. Removing the file restores the defaults.
 
 ### macOS 13 or older
 
-micro_terminal 1.0.7 requires macOS 14 or newer. The app will not run on older releases.
+micro_terminal 1.0.8 requires macOS 14 or newer. The app will not run on older releases.
 
 ## Support
 
