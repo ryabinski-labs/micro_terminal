@@ -6,6 +6,10 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.8] - 2026-12-07
+
+Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.
+
 ### Fixed
 
 - Inline TUI apps (such as `agy` and other Charm/Ultraviolet or xterm-256color diff

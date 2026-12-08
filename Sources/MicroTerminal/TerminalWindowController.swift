@@ -126,8 +126,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         // Visible build stamp: a running app does not hot-reload when the bundle is
         // rebuilt, so users can confirm they launched the new build.
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "1.0.7"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "8"
+            ?? "1.0.8"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "9"
         window.subtitle = "micro_terminal \(version) (\(build))"
         window.tabbingMode = .disallowed
         view = TerminalView(frame: NSRect(origin: .zero, size: contentSize))
