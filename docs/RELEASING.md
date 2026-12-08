@@ -102,6 +102,12 @@ tag (`v1.0.8` or later) publishes through the Release workflow; the tap cask is 
 by the same job.
 
 
+## v1.0.8 note
+
+v1.0.8 (2026-12-07) was the first release built, signed, notarized, and published
+entirely by CI. Merging the release PR made `tag-release.yml` tag the commit and start
+the Release workflow; the tap cask was updated by the same run.
+
 ## Local unsigned DMG
 
 `./scripts/make-dmg.sh --universal` without `CODESIGN_IDENTITY` produces

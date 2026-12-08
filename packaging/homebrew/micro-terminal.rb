@@ -1,6 +1,6 @@
 cask "micro-terminal" do
-  version "1.0.7"
-  sha256 "254a5ebf82853148aada499b811d25a767d4042fb0ad1bc3e7244dee1681ea08"
+  version "1.0.8"
+  sha256 "e0a952bf15a1f0425de9cd0b32053b1f7eb75e09159e52195f4b9925a8b772df"
 
   url "https://github.com/ryabinski-labs/micro_terminal/releases/download/v#{version}/micro_terminal.dmg"
   name "micro_terminal"
