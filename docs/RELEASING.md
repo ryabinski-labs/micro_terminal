@@ -54,16 +54,14 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
 1. All P0/P1 TDD scenarios are green, or a product decision records the exception.
 2. `swift test` and the acceptance suite pass on the release commit.
 3. `./scripts/memtest.sh` passes.
-4. Bump `APP_VERSION` in `scripts/build-app.sh` (and the `TerminalWindowController`
-   fallback), move the CHANGELOG entries under the new version, and merge that release
-   commit to `main`. The workflow rejects a tag whose version differs from the source.
-5. Tag the commit and push the tag:
-
-   ```sh
-   git tag -s v1.0.1 -m "micro_terminal 1.0.1"
-   git push origin v1.0.1
-   ```
-
+4. Open a release PR that bumps `APP_VERSION` and `APP_BUILD` in `scripts/build-app.sh`
+   (and the `TerminalWindowController` fallback) and moves the CHANGELOG entries under a
+   `## [X.Y.Z]` heading. Merge it through CI.
+5. Nothing else is manual. On the merge to `main`, `.github/workflows/tag-release.yml`
+   reads the new version, checks the CHANGELOG heading, tags the merge commit `vX.Y.Z`,
+   and dispatches the Release workflow for that tag. If the tag already exists it does
+   nothing. A tag created by the workflow token does not fire tag-push workflows, which
+   is why it dispatches the release instead. Pushing a `vX.Y.Z` tag by hand still works.
 6. The release workflow builds and signs the app, creates and notarizes the DMG, staples
    it, verifies `spctl`/`stapler`/`lipo`, attaches the `.dmg`, `.sha256`, and provenance
    assets, publishes the release, and updates the Homebrew tap cask.
