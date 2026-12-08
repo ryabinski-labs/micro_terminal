@@ -6,6 +6,19 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Inline TUI apps (such as `agy` and other Charm/Ultraviolet or xterm-256color diff
+  renderers) no longer drift or draw lines on top of each other until the window is
+  resized. Added missing cursor and edit sequences (`VPA` `CSI d`, `HPA` ``CSI ` ``,
+  `HPR` `CSI a`, `VPR` `CSI e`, `CHT` `CSI I`, `CBT` `CSI Z`, `HTS`/`TBC`/`DECST8C`,
+  `ECH` `CSI X`, `REP` `CSI b`, `DECSTR` `CSI ! p`, `DA1` `CSI c`), guarded CSI
+  intermediate bytes and DEC-private `?` commands from falling through, fixed `IRM`
+  (`CSI 4 h/l`), `DL`/`IL` scroll-region bounds, colon-separated SGR subparameters,
+  zero-width/emoji character widths, and alternate-screen preservation across resizes.
+- New windows now spawn the PTY at the window's actual grid size and sync `Terminal` and
+  PTY dimensions immediately after restoring any autosaved frame.
+
 ## [1.0.7] - 2026-12-07
 
 Signed, notarized, stapled universal DMG published.

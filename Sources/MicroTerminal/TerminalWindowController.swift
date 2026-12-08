@@ -106,8 +106,8 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         self.renderer = Renderer(fontSize: config.fontSize, fontName: config.fontName,
                                  lightTheme: config.theme == "light")
         self.terminal = Terminal(cols: cols, rows: rows, scrollbackLines: config.scrollbackLines)
-        self.session = PTYSession.start(shell: AppDelegate.loginShell(), directory: directory)
-        self.session.setsize(rows: rows, cols: cols)
+        self.session = PTYSession.start(shell: AppDelegate.loginShell(), directory: directory,
+                                        rows: rows, cols: cols)
         self.windowID = AppDelegate.nextWindowID
         AppDelegate.nextWindowID += 1
 
@@ -189,6 +189,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         if !appDelegate.isTestMode {
             window.setFrameAutosaveName("MicroTerminalMainWindow")
         }
+        syncGridToWindow()
         updateTitle()
         scheduleTrimCheck()
     }
@@ -641,6 +642,10 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     // MARK: - Window delegate
 
     func windowDidResize(_ notification: Notification) {
+        syncGridToWindow()
+    }
+
+    private func syncGridToWindow() {
         let cw = Int(renderer.cellSize.width)
         let ch = Int(renderer.cellSize.height)
         let content = window.contentLayoutRect.size

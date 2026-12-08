@@ -9,10 +9,10 @@
 
 | Level | Scenarios | red | green | blocked | obsolete |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| unit | 67 | 0 | 67 | 0 | 0 |
+| unit | 74 | 0 | 74 | 0 | 0 |
 | integration | 7 | 0 | 7 | 0 | 0 |
-| acceptance | 27 | 0 | 27 | 0 | 0 |
-| **total** | **101** | 0 | 101 | 0 | 0 |
+| acceptance | 28 | 0 | 28 | 0 | 0 |
+| **total** | **109** | 0 | 109 | 0 | 0 |
 
 ## Non-goals
 
@@ -193,6 +193,78 @@
 - **Oracle:** draw returns without aborting AND text(row 0) starts with the emoji
 - **Test doubles:** none — real CoreGraphics bitmap context
 - **Test:** `Tests/TermCoreTests/ConfigTests.swift::TestSC_004_l`
+
+#### SC-004-m — VPA, HPA, HPR, VPR, CHT, CBT, DECST8C, REP and ECH move and erase as xterm does  `unit` `green`
+
+- **Given** an 80x10 terminal
+- **When** it receives CSI d, CSI `, CSI a, CSI e, CSI ? 5 W, CSI I, CSI Z, CSI b and CSI X in turn
+- **Then** each sequence moves the cursor or edits cells by its xterm meaning
+- **Oracle:** row and cell text match the expected layout and cursor == (1, 11) then (1, 2) after ECH
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestUltravioletPositioningAndEditSequences`
+
+#### SC-004-n — Inline TUI redraw using CBT, CHT, ECH and REP does not drift or overlap lines  `unit` `green`
+
+- **Given** a 60x10 terminal with a spinner row, a REP divider and a prompt row
+- **When** the spinner row is redrawn with cursor-up, CBT, CHA, ECH and VPA/HPA sequences
+- **Then** every row stays in place and the cursor ends on the prompt row
+- **Oracle:** rows 0-2 match the expected text and cursor == (2, 49)
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestInlineTUIRedrawDoesNotDriftOrOverlap`
+
+#### SC-004-o — IL and DL bounded to the scroll region, including deleting the whole region  `unit` `green`
+
+- **Given** a 20x5 terminal filled with row0..row4
+- **When** DL is sent from the bottom row, DL 10 is sent inside the region, and IL 2 is sent at the top
+- **Then** no trap occurs, lines shift within the region, and nothing enters scrollback
+- **Oracle:** row texts match expected values AND scrollback.count == 0
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestInsertDeleteLinesBoundaryAndFullRegion`
+
+#### SC-004-p — CSI intermediates and DEC-private sequences do not fall through to unmarked commands; IRM uses ANSI mode 4  `unit` `green`
+
+- **Given** an 40x10 terminal with the cursor at a known position
+- **When** it receives intermediate-byte sequences (SP A, SP B, $ p), DEC-private ?r and ?s, and CSI 4 h / CSI 4 l
+- **Then** the intermediate and private forms are ignored, and CSI 4 h enables insert mode while ?4 does not
+- **Oracle:** cursor unchanged after intermediates AND insert mode toggled only by CSI 4 h/l
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestCSIIntermediatesPrivateGuardsAndIRM`
+
+#### SC-004-q — Combining marks and variation selectors are zero-width  `unit` `green`
+
+- **Given** an 80x24 terminal
+- **When** it prints a base letter followed by a combining mark or a variation selector
+- **Then** the cursor advances only for the base character
+- **Oracle:** cursor column advances by 1 per base character
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestZeroWidthCharactersDoNotShiftCursor`
+
+#### SC-004-r — Overwriting half of a wide character clears its orphaned partner; emoji presentation glyphs are two cells wide  `unit` `green`
+
+- **Given** an 80x24 terminal with a wide character on row 0
+- **When** a narrow character overwrites one half of it, and an emoji presentation glyph is printed
+- **Then** the orphaned half becomes a space and the emoji occupies two columns
+- **Oracle:** text(row 0) has no orphan halves AND emoji advances the cursor by 2
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestWideCharOverwriteAndEmojiWidths`
+
+#### SC-004-s — Resizing while on the alternate screen keeps the alternate screen and primary contents  `unit` `green`
+
+- **Given** a terminal with primary-screen text and an active alternate screen
+- **When** it is resized
+- **Then** the alternate screen remains active and primary contents are kept
+- **Oracle:** isAlternateScreen stays true AND primary text is preserved after leaving alt screen
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/EmulatorTests.swift::TestResizePreservesAlternateScreen`
+
+#### SC-004-t — An inline TUI redraw renders cleanly in the real app without a window resize  `acceptance` `green`
+
+- **Given** the built app with a 80x24 window running a python3 script that emits DECST8C, CHT, CBT, VPA, HPA, ECH and REP sequences
+- **When** the script finishes and the app is idle for 1 s
+- **Then** the screen shows the redrawn spinner, the divider and the prompt on their own rows
+- **Oracle:** screen[0] == "0/6 steps: checking trust boundaries...  15s" AND screen[1] is 44 dashes AND screen[2] == "> And by that I mean the functionality of the waf"
+- **Test doubles:** none — real app, real PTY
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestInlineTUIRedrawInApp`
 
 ### REQ-005 — One active 900x600 window with 10,000 lines of scrollback stays at or below 44 MB footprint; each additional such window adds at most 20 MB.
 
