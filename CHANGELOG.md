@@ -16,8 +16,17 @@ All notable changes to micro_terminal are documented here. The format follows
   intermediate bytes and DEC-private `?` commands from falling through, fixed `IRM`
   (`CSI 4 h/l`), `DL`/`IL` scroll-region bounds, colon-separated SGR subparameters,
   zero-width/emoji character widths, and alternate-screen preservation across resizes.
+  Flag emoji and text-style symbols such as 🛠 stay one cell per code point, as the shell
+  counts them, so they do not shift the rest of the line.
 - New windows now spawn the PTY at the window's actual grid size and sync `Terminal` and
   PTY dimensions immediately after restoring any autosaved frame.
+- A new window's shell could fail to start and leave the window empty. Between `fork` and
+  `exec` the child ran Swift code that can abort on a runtime lock another thread held at
+  fork time, and the parent took the child's death for a successful start. The child now
+  makes only plain system calls on values prepared before `fork`.
+- `swift test` (parallel, as CONTRIBUTING runs it) no longer fails the session tests or
+  the released-memory test (SC-009-d), which measured a process-wide footprint while
+  other suites allocated memory in the same process.
 
 ## [1.0.7] - 2026-12-07
 
