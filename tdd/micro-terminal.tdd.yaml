@@ -88,6 +88,18 @@ requirements:
         doubles: none — real posix_spawn
         status: green
         negative: true
+      - id: SC-003-b
+        test_ref: Tests/TermCoreTests/SessionTests.swift::TestSC_003_b
+        level: integration
+        title: Spawning while other threads run Swift code never yields a dead shell
+        given: two threads that keep instantiating new Swift generic metadata (holding the runtime's Array metadata cache lock)
+        when: 40 sessions running `zsh -c "echo ok"` are started one after another
+        then: every session prints ok; the forked child makes only async-signal-safe calls before execve
+        oracle: count of sessions whose output lacks "ok" == 0
+        doubles: none — real fork, PTY, and zsh
+        status: green
+        negative: true
+        notes: "Root cause of SC-001-a and SC-003-a reading an empty output under parallel `swift test`: the child ran Array.map and closures between fork and execve, aborted on a runtime lock held by another thread (crash report: crashed on child side of fork pre-exec), and the parent read EOF on the exec-error pipe as success. Red on the old spawn code: 14-22 of 40 shells dead per run (2026-12-07)."
   # ---------------------------------------------------------------- S2 emulation
   - id: REQ-004
     text: The emulator implements the xterm-256color subset in A-001 so prompts, ls colors, vim, htop, less, and tmux render as in Terminal.app.
@@ -277,13 +289,14 @@ requirements:
       - id: SC-004-r
         test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestWideCharOverwriteAndEmojiWidths
         level: unit
-        title: Overwriting half of a wide character clears its orphaned partner; emoji presentation glyphs are two cells wide
+        title: Overwriting half of a wide character clears its orphaned partner; emoji presentation glyphs are two cells wide, regional indicators and text-presentation symbols one
         given: an 80x24 terminal with a wide character on row 0
-        when: a narrow character overwrites one half of it, and an emoji presentation glyph is printed
-        then: the orphaned half becomes a space and the emoji occupies two columns
-        oracle: text(row 0) has no orphan halves AND emoji advances the cursor by 2
+        when: a narrow character overwrites one half of it, and emoji, regional indicator, and text-presentation glyphs are printed
+        then: the orphaned half becomes a space, emoji presentation glyphs occupy two columns, and a flag (two regional indicators) occupies two columns as libc wcwidth counts it
+        oracle: text(row 0) has no orphan halves AND width(U+2705) == 2 AND width(U+1F680) == 2 AND width(U+1F1FA) == 1 AND width(U+1F6E0) == 1 AND after printing the US flag then X, X is at column 2
         doubles: none
         status: green
+        notes: "Red 2026-12-07: the first cut of the emoji table made regional indicators and all of U+1F680-1F6FF wide, so a flag took 4 cells while zsh (libc wcwidth) counts 2. The transport block now lists only its East Asian Wide ranges, which match libc exactly."
       - id: SC-004-s
         test_ref: Tests/TermCoreTests/EmulatorTests.swift::TestResizePreservesAlternateScreen
         level: unit
@@ -519,10 +532,11 @@ requirements:
         given: the block allocator with 64 MB of written 64 KB blocks
         when: all blocks are released
         then: process physical footprint drops by at least 90 percent of 64 MB
-        oracle: footprint_before - footprint_after >= 0.9 * 67108864 bytes
+        oracle: best of up to 3 rounds of (footprint_before - footprint_after) >= 0.9 * 67108864 bytes
         doubles: none — real mmap and madvise, footprint via proc_pid_rusage
         status: green
         tags: [memory]
+        notes: "The footprint is process-wide and Swift Testing runs other suites in parallel in the same process; their allocations between the samples read as unreturned memory (59.9 MB of a 60.4 MB bar, failing 5 of 12 parallel runs). Concurrent work only lowers a round, so the best of 3 is taken. Manual mutant 2026-12-07 (release skips munmap): freed 0 bytes, test fails."
   # ---------------------------------------------------------------- S7 copy paste
   - id: REQ-010
     text: Copy produces plain text with trailing spaces trimmed and soft-wrapped lines joined; paste is bracketed when mode 2004 is on.
