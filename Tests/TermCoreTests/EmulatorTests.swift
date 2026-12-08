@@ -367,6 +367,15 @@ import Testing
         #expect(Terminal.width(of: 0x2794) == 1) // ➜
         #expect(Terminal.width(of: 0x2714) == 1) // ✔
         #expect(Terminal.width(of: 0x283F) == 1) // ⠿
+
+        // Regional indicators and text-presentation symbols are narrow, as libc
+        // wcwidth (which zsh uses) counts them: a flag is 2 cells, not 4.
+        #expect(Terminal.width(of: 0x1F1FA) == 1) // regional indicator U
+        #expect(Terminal.width(of: 0x1F6E0) == 1) // 🛠 (text presentation)
+        #expect(Terminal.width(of: 0x1F680) == 2) // 🚀
+        let flag = Terminal(cols: 20, rows: 1)
+        flag.feed("🇺🇸X")
+        #expect(flag.cell(row: 0, col: 2).codepoint == 0x58)
     }
 
     // DECSTBM clamps out-of-range bottom margin; origin mode offsets CUP/VPA/CPR;

@@ -770,10 +770,17 @@ public final class Terminal {
             || (0xFFE0...0xFFE6).contains(cp)
             || cp == 0x1F004 || cp == 0x1F0CF || cp == 0x1F18E
             || (0x1F191...0x1F19A).contains(cp)
-            || (0x1F1E6...0x1F1FF).contains(cp)
             || (0x1F200...0x1F2FF).contains(cp)
             || (0x1F300...0x1F64F).contains(cp)
-            || (0x1F680...0x1F6FF).contains(cp)
+            // Transport block: only the East Asian Wide ranges. Regional indicators
+            // (U+1F1E6...1F1FF) and text-presentation symbols such as 🛠 stay narrow,
+            // matching libc wcwidth, or a flag would take 4 cells and shift the line.
+            || (0x1F680...0x1F6C5).contains(cp) || cp == 0x1F6CC
+            || (0x1F6D0...0x1F6D2).contains(cp)
+            || (0x1F6D5...0x1F6D7).contains(cp)
+            || (0x1F6DC...0x1F6DF).contains(cp)
+            || (0x1F6EB...0x1F6EC).contains(cp)
+            || (0x1F6F4...0x1F6FC).contains(cp)
             || (0x1F900...0x1F9FF).contains(cp)
             || (0x1FA70...0x1FAFF).contains(cp)
             || (0x20000...0x2FFFD).contains(cp)

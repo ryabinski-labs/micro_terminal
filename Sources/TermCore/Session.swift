@@ -130,35 +130,42 @@ public final class PTYSession {
         env["TERM"] = "xterm-256color"
         let envp = env.map { "\($0.key)=\($0.value)" }
 
+        // Build everything the child touches before fork. The child of a multithreaded
+        // process may only make async-signal-safe calls: Swift code that allocates or
+        // instantiates generic metadata (Array.map, closures, array subscripts) can need
+        // a runtime lock another thread held at fork time, and the child then aborts with
+        // "crashed on child side of fork pre-exec". The parent read EOF on the error pipe
+        // as a successful exec and returned a session whose shell never ran: an empty
+        // window in the app, and SC-001-a / SC-003-a failing under parallel tests.
+        let cShell = strdup(shell)
+        let cDirectory: UnsafeMutablePointer<CChar>? = directory.isEmpty ? nil : strdup(directory)
+        let cArgv = cStringArray(argv)
+        let cEnvp = cStringArray(envp)
+        defer {
+            free(cShell)
+            free(cDirectory)
+            freeCStringArray(cArgv, count: argv.count)
+            freeCStringArray(cEnvp, count: envp.count)
+        }
+        let readFD = pipeFDs[0]
+        let writeFD = pipeFDs[1]
+
         let pid = mt_fork()
         if pid == 0 {
             // Child: new session, controlling tty, working directory, stdio on the slave.
-            // Only async-signal-safe calls until execv.
+            // Only async-signal-safe calls (plain syscalls on prepared values) until execve.
             setsid()
             _ = ioctl(slave, TIOCSCTTY, 0)
-            if !directory.isEmpty { _ = chdir(directory) }
+            if let cDirectory { _ = chdir(cDirectory) }
             dup2(slave, 0)
             dup2(slave, 1)
             dup2(slave, 2)
             if slave > 2 { close(slave) }
-            close(pipeFDs[0])
-            let cStrings = argv.map { strdup($0) }
-            var cArgv: [UnsafeMutablePointer<CChar>?] = cStrings.map { $0 }
-            cArgv.append(nil)
-            let cEnvStrings = envp.map { strdup($0) }
-            var cEnvp: [UnsafeMutablePointer<CChar>?] = cEnvStrings.map { $0 }
-            cEnvp.append(nil)
-            _ = cArgv.withUnsafeBufferPointer { argvBuf in
-                cEnvp.withUnsafeBufferPointer { envBuf in
-                    execve(shell, argvBuf.baseAddress!, envBuf.baseAddress!)
-                }
-            }
-            // execv only returns on failure: report errno to the parent, then exit.
-            let err = errno
-            let raw = withUnsafeBytes(of: err.bigEndian) { Array($0) }
-            _ = raw.withUnsafeBufferPointer {
-                Darwin.write(pipeFDs[1], $0.baseAddress!, $0.count)
-            }
+            close(readFD)
+            execve(cShell, cArgv, cEnvp)
+            // execve only returns on failure: report errno to the parent, then exit.
+            var err = errno.bigEndian
+            _ = Darwin.write(writeFD, &err, 4)
             _exit(127)
         }
         guard pid > 0 else {
@@ -183,6 +190,20 @@ public final class PTYSession {
         }
         close(pipeFDs[0])
         return SpawnResult(master: master, slave: slave, pid: pid, requestedShell: shell, execError: execError)
+    }
+
+    /// A NULL-terminated `char *[]` for execve, built in the parent before fork.
+    private static func cStringArray(_ strings: [String]) -> UnsafeMutablePointer<UnsafeMutablePointer<CChar>?> {
+        let array = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: strings.count + 1)
+        for (index, string) in strings.enumerated() { array[index] = strdup(string) }
+        array[strings.count] = nil
+        return array
+    }
+
+    private static func freeCStringArray(_ array: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>,
+                                         count: Int) {
+        for index in 0..<count { free(array[index]) }
+        array.deallocate()
     }
 
     /// Read whatever output arrives until `timeout` seconds pass with no data or the
