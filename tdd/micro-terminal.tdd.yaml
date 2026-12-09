@@ -3,7 +3,7 @@ feature: micro-terminal
 title: micro_terminal v1
 source:
   prd: docs/prd/micro-terminal.md
-  prd_sha256: 9cd484d5fbfe3d153cc4dda1cacb4e4a2d6ddc2948e18f9c1c0f3bad5fcb599f
+  prd_sha256: adaa585c9cfc087d7c5f67915370d68cd36109df3fbf861c6cea2041fce4ab51
 defaults:
   priority: P2
 non_goals:
@@ -1405,4 +1405,55 @@ requirements:
         then: the visible screen still contains every server line
         oracle: visible_text mark contains 7 rows with "✔ Connected" AND the chrome-devtools and folio lines
         doubles: none — real app, real PTY, real shell prompt
+        status: green
+  # ---------------------------------------------------------------- S9 title bar
+  - id: REQ-031
+    text: The window title bar leads with the project (the enclosing git repository's directory name, else the cwd basename), then the OSC 0/2 title when a program set one, else user@host and the grid size; app name and version appear only in the About panel.
+    priority: P2
+    type: functional
+    prd_ref: "§6 Look; user request 2026-12-09 (title bar should name the project, not the app and build)"
+    scenarios:
+      - id: SC-031-a
+        red_verified: "2026-12-09"
+        test_ref: Tests/TermCoreTests/WindowTitleTests.swift::TestSC_031_a
+        level: unit
+        title: An OSC 0/2 title adds context without hiding the project
+        given: project label "waf" and an OSC 0/2 title "One-click service onboarding"
+        when: the title is composed for user x on host mac at 120x40
+        then: the project leads and the OSC title follows it
+        oracle: 'WindowTitle.compose(project: "waf", oscTitle: "One-click service onboarding", user: "x", host: "mac", cols: 120, rows: 40) == "waf — One-click service onboarding"'
+        doubles: none — pure function
+        status: green
+      - id: SC-031-b
+        red_verified: "2026-12-09"
+        test_ref: Tests/TermCoreTests/WindowTitleTests.swift::TestSC_031_b
+        level: unit
+        title: Without an OSC title the Terminal.app-style fallback survives, and an unknown directory shows ~
+        given: project label "waf" with no OSC title, and an empty project label, for user x on host mac at 120x40
+        when: the title is composed
+        then: the fallback keeps user@host and the grid size, and the empty label renders as ~
+        oracle: 'compose(project: "waf", oscTitle: nil, ...) == "waf — x@mac — 120x40" AND compose(project: "", oscTitle: nil, ...) == "~ — x@mac — 120x40"'
+        doubles: none — pure function
+        status: green
+      - id: SC-031-c
+        red_verified: "2026-12-09"
+        test_ref: Tests/TermCoreTests/WindowTitleTests.swift::TestSC_031_c
+        level: unit
+        title: A subdirectory names its git repository, a plain directory names itself
+        given: a temporary repository root R containing .git and a subdirectory R/Sources, plus a directory P with no .git above it
+        when: the project label is resolved for R/Sources and for P
+        then: R/Sources resolves to R's directory name and P resolves to its own basename
+        oracle: 'project(in: R + "/Sources") == basename(R) AND project(in: P) == basename(P)'
+        doubles: none — real temporary directories
+        status: green
+      - id: SC-031-d
+        red_verified: "2026-12-09"
+        test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_031_d
+        level: acceptance
+        title: The live window names its project and carries no app-name/version subtitle
+        given: the built app and a temporary git repository R with a subdirectory S
+        when: a window opens in S and the shell sets the OSC 0 title "Session name", then a mark samples the window
+        then: the window title is R's name followed by the OSC title, and the subtitle is empty
+        oracle: 'mark title == basename(R) + " — Session name" AND mark subtitle == ""'
+        doubles: none — real app, real PTY, real shell
         status: green

@@ -7,12 +7,14 @@ import TermCore
 /// Test-mode contract the app must implement (env vars):
 ///   MICROTERM_TEST_SCRIPT  JSON array of steps, run in order; the app opens no default window.
 ///     {"op":"open_window","cols":120,"rows":40}  open a 900x600-point window
+///       optional "directory": spawn the shell there instead of home (SC-031-d)
 ///     {"op":"run","window":0,"command":"..."}   type a command + Return into a window's shell
 ///     {"op":"wait_idle","window":0,"seconds":5}  wait until no output for `seconds`
 ///     {"op":"minimize","window":0} / {"op":"show","window":0}
 ///     {"op":"wait","seconds":15}
 ///     {"op":"type","window":0,"count":200}       synthetic keystrokes, latency recorded
-///     {"op":"mark","name":"..."}                 record footprint + window stats under `name`
+///     {"op":"mark","name":"..."}                 record footprint + window stats under `name`,
+///                                                including the window title and subtitle
 ///     {"op":"hold"}                              stay alive until terminated
 ///   MICROTERM_TEST_REPORT  path of the JSON report the app writes after each step.
 ///   MICROTERM_CONFIG_PATH  config file to use instead of ~/.config/micro_terminal/config.
@@ -28,6 +30,8 @@ struct AppReport: Decodable {
         let scroll_fraction: Double?
         let cell_height: Int?
         let visible_text: String?
+        let title: String?
+        let subtitle: String?
     }
     let first_prompt_ms: Double?
     let marks: [String: Mark]?

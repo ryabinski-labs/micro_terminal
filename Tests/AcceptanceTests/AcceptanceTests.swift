@@ -533,6 +533,34 @@ struct AcceptanceTests {
         #expect(screen.filter { $0.contains("✔ Connected") }.count == 7)
     }
 
+    // SC-031-d (acceptance) The live window names its project and carries no
+    // app-name/version subtitle. Oracle: the title mark reads "<repo> — Session name"
+    // and the subtitle mark is empty; the old title bar let the OSC title hide the
+    // project and stamped "micro_terminal <version> (<build>)" under every title.
+    @Test
+    func TestSC_031_d() throws {
+        let fm = FileManager.default
+        let root = fm.temporaryDirectory.appendingPathComponent("microterm-title-\(UUID().uuidString)")
+        let repo = root.appendingPathComponent("titlebar-proj")
+        let sub = repo.appendingPathComponent("Sources")
+        try fm.createDirectory(at: sub, withIntermediateDirectories: true)
+        try fm.createDirectory(at: repo.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: root) }
+        let app = try AppHarness(script: [
+            ["op": "open_window", "cols": 80, "rows": 24, "directory": sub.path],
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": "printf '\\e]0;Session name\\a'"],
+            ["op": "wait_idle", "window": 0, "seconds": 1],
+            ["op": "mark", "name": "title"],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["title"] != nil }
+        let mark = try #require(report?.marks?["title"])
+        #expect(mark.title == "titlebar-proj — Session name")
+        #expect(mark.subtitle == "")
+    }
+
     // Inline TUI redraws using ultraviolet/xterm-256color sequences (DECST8C, CHT, CBT,
     // VPA, HPA, ECH, REP) render cleanly in the real app without needing a window resize.
     @Test

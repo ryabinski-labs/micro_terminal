@@ -95,7 +95,7 @@ Priorities: **P0** release fails without it · **P1** ship-blocking unless waive
 ## 6. Experience notes
 
 - **Surface:** one native macOS app bundle, `micro_terminal.app`. Each window is one terminal session. The only other screen is the Settings window (Cmd-comma), created on open and destroyed on close.
-- **Look:** opaque dark background by default (DL-004), SF Mono 13 pt (system monospaced font), a palette close to the user's screenshot: near-black background, light gray foreground, standard ANSI colors (A-003). Title bar shows `<cwd basename> — <user>@<host> — <window size>` like Terminal.app.
+- **Look:** opaque dark background by default (DL-004), SF Mono 13 pt (system monospaced font), a palette close to the user's screenshot: near-black background, light gray foreground, standard ANSI colors (A-003). Title bar leads with the project — the enclosing git repository's directory name, else the working directory's basename — followed by the program's OSC 0/2 title when set, else `<user>@<host> — <window size>`; the app name and version live in the About panel, not the title bar.
 - **Menus:** App, Shell (New Window Cmd-N, Close Window Cmd-W), Edit (Copy, Paste, Select All, Find Cmd-F, Clear Scrollback Cmd-K), View (Bigger Cmd-plus, Smaller Cmd-minus), Window, Help.
 - **States:** a new window shows the shell prompt with no splash screen; a window whose shell has exited non-zero shows the status line from S1; a trimmed window redraws from compressed state on show with no visible placeholder.
 - **Debug readout:** Option-Cmd-M shows an overlay with footprint, scrollback bytes (hot and compressed), glyph cache size, and last trim reason.
