@@ -1,14 +1,30 @@
 name: Tag release
 
-# A merged release PR bumps APP_VERSION in scripts/build-app.sh. This workflow tags that
-# commit vX.Y.Z and starts the Release workflow for the tag. A tag pushed with the
-# workflow token does not trigger other workflows' push events, so the release is
-# started with workflow_dispatch, which the token is allowed to trigger.
+# CD: every push to main that changes the shipped app (sources, resources, or the
+# build scripts) produces a release. A push that already bumped APP_VERSION (a
+# manual major/minor release PR) is tagged as that version. Any other such push
+# cuts the next patch release here: bump APP_VERSION/APP_BUILD, move the CHANGELOG
+# entries under the new heading, commit the bump to main, tag the bump commit, and
+# dispatch the Release workflow. Docs, tests, and CI-only changes do not ship, so
+# they do not release.
+#
+# The bump commit is pushed with the workflow token, which does not trigger push
+# workflows, so this workflow cannot loop on its own commit. Releases are
+# serialized by the concurrency group: a later merge either sees the bump and
+# cuts the next patch, or its push fails and the next app merge folds it into a
+# single release.
 
 on:
   push:
     branches: [main]
-    paths: [scripts/build-app.sh]
+    paths:
+      - "Sources/**"
+      - "Resources/**"
+      - "Package.swift"
+      - "scripts/build-app.sh"
+      - "scripts/make-dmg.sh"
+      - "scripts/make-icon.py"
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -19,41 +35,69 @@ concurrency:
 
 jobs:
   tag:
-    name: Tag the release commit and start the release
+    name: Cut the release tag and start the release
     runs-on: ubuntu-latest
     permissions:
-      contents: write # create the tag
+      contents: write # push the version bump and create the tag
       actions: write # dispatch release.yml
     steps:
-      - name: Check out the pushed commit
+      - name: Check out main
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
+          fetch-depth: 0
           persist-credentials: false
 
-      - name: Read the source version
+      - name: Decide the version and record a patch bump
         id: vars
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          VERSION="$(sed -nE 's/^APP_VERSION="\$\{APP_VERSION:-([0-9]+\.[0-9]+\.[0-9]+)\}"/\1/p' scripts/build-app.sh)"
-          if [ -z "$VERSION" ]; then
-            echo "::error::could not read APP_VERSION from scripts/build-app.sh"
+          read_version() { sed -nE 's/^APP_VERSION="\$\{APP_VERSION:-([0-9]+\.[0-9]+\.[0-9]+)\}"/\1/p' scripts/build-app.sh; }
+          read_build() { sed -nE 's/^APP_BUILD="\$\{APP_BUILD:-([0-9]+)\}"/\1/p' scripts/build-app.sh; }
+          VERSION="$(read_version)"
+          BUILD="$(read_build)"
+          if [ -z "$VERSION" ] || [ -z "$BUILD" ]; then
+            echo "::error::could not read APP_VERSION/APP_BUILD from scripts/build-app.sh"
             exit 1
+          fi
+          if git rev-parse -q --verify "refs/tags/v${VERSION}" >/dev/null; then
+            # This push did not bump the version: cut the next patch release.
+            LATEST="$(git describe --tags --abbrev=0 --match 'v[0-9]*.[0-9]*.[0-9]*' 2>/dev/null || true)"
+            if [ -z "$LATEST" ]; then
+              echo "::error::no earlier vX.Y.Z tag to bump from"
+              exit 1
+            fi
+            BASE="${LATEST#v}"
+            IFS=. read -r MAJOR MINOR PATCH <<< "$BASE"
+            VERSION="${MAJOR}.${MINOR}.$((10#$PATCH + 1))"
+            BUILD=$((10#$BUILD + 1))
+            python3 scripts/release-bump.py "$VERSION" "$BUILD"
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add scripts/build-app.sh scripts/make-dmg.sh CHANGELOG.md
+            git commit -m "Release ${VERSION}"
+            # Persisted credentials are off; hand the token to this push only.
+            git -c credential.helper='!f() { echo username=x-access-token; echo "password=${GH_TOKEN}"; }; f' \
+              push origin HEAD:main
           fi
           if ! grep -qF "## [${VERSION}]" CHANGELOG.md; then
             echo "::error::CHANGELOG.md has no ## [${VERSION}] section; not tagging"
             exit 1
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
 
       - name: Create the tag
         id: tag
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.vars.outputs.tag }}
-          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
+          SHA="$(git rev-parse HEAD)"
           if EXISTING="$(gh api "repos/${GITHUB_REPOSITORY}/git/ref/tags/${TAG}" --jq '.object.sha' 2>/dev/null)"; then
             echo "${TAG} already exists at ${EXISTING}; nothing to release"
             echo "created=false" >> "$GITHUB_OUTPUT"

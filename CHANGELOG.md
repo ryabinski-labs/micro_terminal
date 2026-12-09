@@ -18,6 +18,10 @@ Signed, notarized, stapled universal DMG published by the tag-driven Release wor
   An OSC title no longer hides which project the window is in, and the
   `micro_terminal <version> (<build>)` subtitle is gone; the app name and build
   stamp remain available in the About panel.
+- Releases are now continuous: a merge to `main` that changes the shipped app
+  automatically cuts the next patch release — version and build bump, CHANGELOG
+  heading, tag, signed DMG, and the Homebrew tap update — with no release PR.
+  Major and minor releases still use a release PR.
 
 ## [1.0.8] - 2026-12-07
 
