@@ -14,6 +14,9 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     let window: NSWindow
     let view: TerminalView
     let windowID: Int
+    /// Directory the shell was spawned in; the project fallback until the shell
+    /// reports its cwd via OSC 7 (REQ-031).
+    private let initialDirectory: String
 
     var renderer: Renderer
     var blurEnabled = false
@@ -102,6 +105,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     init(appDelegate: AppDelegate, cols: Int, rows: Int, directory: String) {
         self.appDelegate = appDelegate
         self.store = appDelegate.store
+        self.initialDirectory = directory
         let config = store.config
         self.renderer = Renderer(fontSize: config.fontSize, fontName: config.fontName,
                                  lightTheme: config.theme == "light")
@@ -122,13 +126,9 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
                           backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 240, height: 120)
-        window.title = "micro_terminal"
-        // Visible build stamp: a running app does not hot-reload when the bundle is
-        // rebuilt, so users can confirm they launched the new build.
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-            ?? "1.0.8"
-        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "9"
-        window.subtitle = "micro_terminal \(version) (\(build))"
+        // App name and build stamp live in the About panel, not the title bar:
+        // the title carries session context (REQ-031). updateTitle() below sets it
+        // before the window is shown.
         window.tabbingMode = .disallowed
         view = TerminalView(frame: NSRect(origin: .zero, size: contentSize))
 
@@ -459,17 +459,20 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
     private static let cachedHostName = Host.current().localizedName ?? "localhost"
 
     private var lastTitle: String?
+    /// Project label cache: the git-root walk touches the filesystem, so it runs
+    /// only when the shell reports a new directory, not on every PTY drain tick.
+    private var lastProjectCwd: String?
+    private var cachedProject = ""
 
     func updateTitle() {
-        let cwd = terminal.reportedDirectory ?? ""
-        let base = (cwd as NSString).lastPathComponent
-        let user = Self.cachedUserName
-        let host = Self.cachedHostName
-        var title = base.isEmpty ? "~" : base
-        title += " — \(user)@\(host) — \(terminal.cols)x\(terminal.rows)"
-        if let oscTitle = terminal.currentTitle, !oscTitle.isEmpty {
-            title = oscTitle
+        let cwd = terminal.reportedDirectory ?? initialDirectory
+        if cwd != lastProjectCwd {
+            lastProjectCwd = cwd
+            cachedProject = WindowTitle.project(in: cwd)
         }
+        let title = WindowTitle.compose(project: cachedProject, oscTitle: terminal.currentTitle,
+                                        user: Self.cachedUserName, host: Self.cachedHostName,
+                                        cols: terminal.cols, rows: terminal.rows)
         // A 100 MB cat fires this ~1 kHz (once per drain tick); only the title
         // bar actually needs the assignment (SC-018-a main-thread margin).
         guard title != lastTitle else { return }

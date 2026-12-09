@@ -54,7 +54,7 @@ final class TestRunner {
         let op = step["op"] as? String ?? ""
         switch op {
         case "open_window":
-            let directory = NSHomeDirectory()
+            let directory = step["directory"] as? String ?? NSHomeDirectory()
             if let width = step["width"] as? Double, let height = step["height"] as? Double {
                 appDelegate.openWindow(frameWidth: width, frameHeight: height, directory: directory)
             } else {
@@ -172,6 +172,8 @@ final class TestRunner {
             entry["scroll_lines"] = window.scrollPosition.lines
             entry["scroll_fraction"] = window.scrollPosition.fraction
             entry["cell_height"] = Int(window.renderer.cellSize.height)
+            entry["title"] = window.window.title
+            entry["subtitle"] = window.window.subtitle
             if let start = window.lastCommandStart {
                 // Time from the command starting to its last output, not to the mark:
                 // wait_idle and the settle trim are test overhead, not cat time.

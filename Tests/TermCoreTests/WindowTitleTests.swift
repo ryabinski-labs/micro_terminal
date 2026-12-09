@@ -32,7 +32,7 @@ import Testing
         let fm = FileManager.default
         let root = fm.temporaryDirectory.appendingPathComponent("microterm-title-\(UUID().uuidString)")
         let repo = root.appendingPathComponent("titlebar-proj")
-        let sub = repo.appendingPathComponent("Sources")
+        let sub = URL(fileURLWithPath: repo.path + "/Sources")
         let plain = root.appendingPathComponent("plain-dir")
         try fm.createDirectory(at: sub, withIntermediateDirectories: true)
         try fm.createDirectory(at: repo.appendingPathComponent(".git"), withIntermediateDirectories: true)

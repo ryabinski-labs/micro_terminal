@@ -6,6 +6,15 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The window title bar now leads with the project you are in — the enclosing git
+  repository's directory name, else the working directory's basename — followed by
+  the shell's or agent's OSC 0/2 title when one is set, else `user@host — colsxrows`.
+  An OSC title no longer hides which project the window is in, and the
+  `micro_terminal <version> (<build>)` subtitle is gone; the app name and build
+  stamp remain available in the About panel.
+
 ## [1.0.8] - 2026-12-07
 
 Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.

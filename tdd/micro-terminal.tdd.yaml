@@ -1423,7 +1423,7 @@ requirements:
         then: the project leads and the OSC title follows it
         oracle: 'WindowTitle.compose(project: "waf", oscTitle: "One-click service onboarding", user: "x", host: "mac", cols: 120, rows: 40) == "waf — One-click service onboarding"'
         doubles: none — pure function
-        status: red
+        status: green
       - id: SC-031-b
         red_verified: "2026-12-09"
         test_ref: Tests/TermCoreTests/WindowTitleTests.swift::TestSC_031_b
@@ -1434,7 +1434,7 @@ requirements:
         then: the fallback keeps user@host and the grid size, and the empty label renders as ~
         oracle: 'compose(project: "waf", oscTitle: nil, ...) == "waf — x@mac — 120x40" AND compose(project: "", oscTitle: nil, ...) == "~ — x@mac — 120x40"'
         doubles: none — pure function
-        status: red
+        status: green
       - id: SC-031-c
         red_verified: "2026-12-09"
         test_ref: Tests/TermCoreTests/WindowTitleTests.swift::TestSC_031_c
@@ -1445,7 +1445,7 @@ requirements:
         then: R/Sources resolves to R's directory name and P resolves to its own basename
         oracle: 'project(in: R + "/Sources") == basename(R) AND project(in: P) == basename(P)'
         doubles: none — real temporary directories
-        status: red
+        status: green
       - id: SC-031-d
         red_verified: "2026-12-09"
         test_ref: Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_031_d
@@ -1456,4 +1456,4 @@ requirements:
         then: the window title is R's name followed by the OSC title, and the subtitle is empty
         oracle: 'mark title == basename(R) + " — Session name" AND mark subtitle == ""'
         doubles: none — real app, real PTY, real shell
-        status: red
+        status: green
