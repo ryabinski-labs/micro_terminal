@@ -8,7 +8,7 @@
 #   NOTARY_PROFILE       a `xcrun notarytool store-credentials` profile name
 #   or APPLE_ID + APPLE_TEAM_ID + APPLE_APP_PASSWORD
 #   or NOTARY_KEY + NOTARY_KEY_ID + NOTARY_ISSUER (App Store Connect API key)
-#   APP_VERSION / APP_BUILD   bundle version (defaults 1.0.8 / 9)
+#   APP_VERSION / APP_BUILD   bundle version (defaults 1.0.9 / 10)
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

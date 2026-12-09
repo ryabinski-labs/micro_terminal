@@ -6,6 +6,10 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.9] - 2026-12-09
+
+Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.
+
 ### Changed
 
 - The window title bar now leads with the project you are in — the enclosing git

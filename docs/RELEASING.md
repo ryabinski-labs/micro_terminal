@@ -54,9 +54,9 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
 1. All P0/P1 TDD scenarios are green, or a product decision records the exception.
 2. `swift test` and the acceptance suite pass on the release commit.
 3. `./scripts/memtest.sh` passes.
-4. Open a release PR that bumps `APP_VERSION` and `APP_BUILD` in `scripts/build-app.sh`
-   (and the `TerminalWindowController` fallback) and moves the CHANGELOG entries under a
-   `## [X.Y.Z]` heading. Merge it through CI.
+4. Open a release PR that bumps `APP_VERSION` and `APP_BUILD` in `scripts/build-app.sh`,
+   updates the same defaults named in the `scripts/make-dmg.sh` comment, and moves the
+   CHANGELOG entries under a `## [X.Y.Z]` heading. Merge it through CI.
 5. Nothing else is manual. On the merge to `main`, `.github/workflows/tag-release.yml`
    reads the new version, checks the CHANGELOG heading, tags the merge commit `vX.Y.Z`,
    and dispatches the Release workflow for that tag. If the tag already exists it does
