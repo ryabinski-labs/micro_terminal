@@ -177,7 +177,8 @@ GUI session. The memory gate measures the process footprint with `/usr/bin/footp
   and Cmd-A selects the whole buffer.
 - Option-Cmd-M shows the debug readout: footprint, scrollback bytes, glyph cache, and
   last trim reason.
-- Cmd-comma opens Settings.
+- Cmd-comma opens Settings. When `focus_follows_mouse = on` (or **Focus follows mouse** is checked in Settings), hovering a terminal window focuses it so you can type immediately.
+- Scrolling back into history then starting or resuming a full-screen or mouse-reporting program returns the view to the live screen; wheel scrolling always works back down to the bottom.
 
 ## Memory
 

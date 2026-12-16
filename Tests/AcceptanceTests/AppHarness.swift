@@ -28,6 +28,9 @@ struct AppReport: Decodable {
         let has_selection: Bool?
         let scroll_lines: Int?
         let scroll_fraction: Double?
+        let is_key: Bool?
+        let first_responder: Bool?
+        let focus_follows_mouse: Bool?
         let cell_height: Int?
         let visible_text: String?
         let title: String?

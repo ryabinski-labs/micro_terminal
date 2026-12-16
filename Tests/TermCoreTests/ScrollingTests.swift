@@ -18,6 +18,23 @@ import Testing
         #expect(ScrollInput.target(mouseReporting: false, alternateScreen: true, optionHeld: true) == .scrollback)
     }
 
+    // SC-029-i A viewport already scrolled back must stay on the scrollback path so the
+    // user can always wheel back down, even when a program owns wheel reports or the
+    // alternate screen. Otherwise resuming a TUI while scrolled up stranded the view.
+    @Test
+    func TestSC_029_i() {
+        #expect(ScrollInput.target(mouseReporting: true, alternateScreen: true,
+                                   optionHeld: false, scrolledBack: true) == .scrollback)
+        #expect(ScrollInput.target(mouseReporting: true, alternateScreen: false,
+                                   optionHeld: false, scrolledBack: true) == .scrollback)
+        #expect(ScrollInput.target(mouseReporting: false, alternateScreen: true,
+                                   optionHeld: false, scrolledBack: true) == .scrollback)
+        #expect(ScrollInput.target(mouseReporting: false, alternateScreen: false,
+                                   optionHeld: false, scrolledBack: true) == .scrollback)
+        #expect(ScrollInput.target(mouseReporting: true, alternateScreen: true,
+                                   optionHeld: false, scrolledBack: false) == .mouseReports)
+    }
+
     // SC-029-b A trackpad's precise deltas are points; a notched wheel's are lines.
     @Test
     func TestSC_029_b() {

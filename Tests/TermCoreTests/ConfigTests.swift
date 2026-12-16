@@ -48,6 +48,21 @@ import Testing
         #expect(weakController == nil)
     }
 
+    // SC-032-a Focus follows mouse defaults off and round-trips through the config file.
+    @Test
+    func TestSC_032_a() {
+        #expect(Config().focusFollowsMouse == false)
+        var on = Config()
+        on.focusFollowsMouse = true
+        let text = on.serialized()
+        #expect(text.contains("focus_follows_mouse = on"))
+        #expect(Config.parse(text).config.focusFollowsMouse == true)
+        #expect(Config.parse("version = 1\nfocus_follows_mouse = off\n").config.focusFollowsMouse == false)
+        let bad = Config.parse("version = 1\nfocus_follows_mouse = maybe\n")
+        #expect(bad.config.focusFollowsMouse == false)
+        #expect(bad.warnings.count == 1)
+    }
+
     // SC-015-a Blur setting maps to translucent appearance with default opacity 0.85
     @Test
     func TestSC_015_a() {

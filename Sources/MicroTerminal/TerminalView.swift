@@ -23,6 +23,38 @@ final class TerminalView: NSView {
                                          blue: CGFloat(bg.b) / 255.0, alpha: 1).cgColor
     }
 
+    // MARK: - Hover focus
+
+    private var hoverTrackingArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverTrackingArea { removeTrackingArea(hoverTrackingArea) }
+        // activeAlways so hovering a terminal window focuses it even while another app
+        // or another micro_terminal window is active; the controller checks the config.
+        let area = NSTrackingArea(rect: .zero,
+                                  options: [.mouseEnteredAndExited, .mouseMoved,
+                                            .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverTrackingArea = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        controller?.focusOnHover()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        controller?.focusOnHover()
+    }
+
+    /// Test hook: run the same hover-focus path as `mouseEntered`/`mouseMoved`.
+    func debugHover() {
+        controller?.focusOnHover()
+    }
+
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
 
     // The window is always layer-composited and non-opaque (even with blur off, the
@@ -464,7 +496,8 @@ final class TerminalView: NSView {
         let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
         switch ScrollInput.target(mouseReporting: controller.terminal.mouseReportingEnabled,
                                   alternateScreen: controller.terminal.isAlternateScreen,
-                                  optionHeld: flags.contains(.option)) {
+                                  optionHeld: flags.contains(.option),
+                                  scrolledBack: controller.isScrolledBack) {
         case .mouseReports:
             let steps = scrollStepper.steps(addingPoints: points, lineHeight: ch)
             let button = steps > 0 ? 64 : 65

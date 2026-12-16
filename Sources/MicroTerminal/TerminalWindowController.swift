@@ -130,6 +130,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         // the title carries session context (REQ-031). updateTitle() below sets it
         // before the window is shown.
         window.tabbingMode = .disallowed
+        window.acceptsMouseMovedEvents = config.focusFollowsMouse
         view = TerminalView(frame: NSRect(origin: .zero, size: contentSize))
 
         super.init()
@@ -307,7 +308,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
                 // objects per chunk; drain them here instead of letting the run loop
                 // hold them until its next pass (memory budget, SC-005-a).
                 autoreleasepool {
-                    terminal.feed(readBuffer[0..<n])
+                    feedTerminal(readBuffer[0..<n])
                 }
                 feedSec += CACurrentMediaTime() - tf
                 floodBytes += n
@@ -377,6 +378,40 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
             terminal.feed([0x0D, 0x0A])
             view.needsDisplay = true
         }
+    }
+
+    /// Feed PTY bytes and keep the scrollback viewport valid across terminal mode
+    /// changes. Entering the alternate screen or enabling mouse reporting gives the
+    /// pointer to the program, so a viewport left scrolled into history could never
+    /// scroll back down (a suspended TUI like opencode resuming was the report).
+    /// Shrinking history (a program's CSI 3 J, pressure trim, capacity change) also
+    /// clamps the offset to the remaining lines.
+    private func feedTerminal(_ bytes: ArraySlice<UInt8>) {
+        let wasAlternate = terminal.isAlternateScreen
+        let wasMouseReporting = terminal.mouseReportingEnabled
+        terminal.feed(bytes)
+        let enteredAlternate = terminal.isAlternateScreen && !wasAlternate
+        let enabledMouseReporting = terminal.mouseReportingEnabled && !wasMouseReporting
+        if enteredAlternate || enabledMouseReporting {
+            scrollPosition = ScrollPosition()
+        }
+        clampScrollPosition()
+    }
+
+    /// Keep the saved scroll offset within the history that still exists.
+    @discardableResult
+    private func clampScrollPosition() -> Bool {
+        let before = scrollPosition
+        let maxLines = terminal.scrollback.count
+        if scrollPosition.lines > maxLines {
+            scrollPosition.jump(toLines: maxLines)
+        }
+        return scrollPosition != before
+    }
+
+    /// Whether the viewport is showing history above the live screen.
+    var isScrolledBack: Bool {
+        scrollPosition.lines != 0 || scrollPosition.fraction != 0
     }
 
     // MARK: - Keyboard
@@ -495,6 +530,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         case .hidden, .appInactive, .idle:
             terminal.scrollback.trim()
         }
+        if clampScrollPosition() { view.needsDisplay = true }
         renderer.clearCache()
         if reason == .hidden {
             releaseBackingSurface()
@@ -677,6 +713,7 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
             terminal.clearScrollback(scrollbackLines: newConfig.scrollbackLines)
             scrollOffset = 0
         }
+        window.acceptsMouseMovedEvents = newConfig.focusFollowsMouse
         view.needsDisplay = true
     }
 
@@ -718,6 +755,24 @@ final class TerminalWindowController: NSObject, NSWindowDelegate {
         view.frame = container.bounds
         container.addSubview(view)
         window.contentView = container
+    }
+
+    // MARK: - Hover focus
+
+    /// Focus follows the pointer when enabled (Settings > Focus follows mouse).
+    /// Hovering another terminal window makes it key and gives the terminal view first
+    /// responder so typing lands in that shell immediately.
+    func focusOnHover() {
+        guard store.config.focusFollowsMouse, !window.isMiniaturized,
+              NSApp.modalWindow == nil else { return }
+        if NSApp.isActive && window.isKeyWindow { return }
+        // Do not steal focus in the middle of a drag from another window.
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+        if findField == nil || window.firstResponder !== findField {
+            window.makeFirstResponder(view)
+        }
     }
 
     // MARK: - Scrolling and selection

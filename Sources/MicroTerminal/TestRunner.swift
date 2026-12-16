@@ -123,8 +123,12 @@ final class TestRunner {
             copiedText = NSPasteboard.general.string(forType: .string) ?? ""
         case "mark":
             if let name = step["name"] as? String {
-                mark(name)
+                mark(name, window: window(step))
             }
+        case "hover":
+            window(step)?.view.debugHover()
+        case "clear_focus":
+            window(step)?.window.makeFirstResponder(nil)
         case "relief":
             let released = malloc_zone_pressure_relief(nil, 0)
             marks["relief"] = ["footprint_bytes": MemoryProbe.footprintBytes() ?? 0,
@@ -145,7 +149,7 @@ final class TestRunner {
         return appDelegate.windows[index]
     }
 
-    private func mark(_ name: String) {
+    private func mark(_ name: String, window selected: TerminalWindowController? = nil) {
         // Settle the window before sampling: compress hot rows, drop render caches, and
         // return free malloc pages. Without this, the 5 s sample depends on whether the
         // allocator happened to reuse or return the last burst's pages (39.5 vs 40.8 MB).
@@ -153,8 +157,8 @@ final class TestRunner {
             for window in appDelegate.windows { _ = window.trim(reason: .idle) }
         }
         var entry: [String: Any] = ["footprint_bytes": MemoryProbe.footprintBytes() ?? 0]
-        if let window = appDelegate.windows.first {
-            window.dumpFloodStats()
+        appDelegate.windows.first?.dumpFloodStats()
+        if let window = selected ?? appDelegate.windows.first {
             // Lines retained: scrollback plus the visible screen (SC-005-a / SC-006-e
             // expect the full 10,000-line workload to be present).
             entry["scrollback_lines"] = [window.terminal.scrollback.count + window.terminal.rows]
@@ -171,6 +175,9 @@ final class TestRunner {
             entry["visible_text"] = window.terminal.visibleText.joined(separator: "\n")
             entry["scroll_lines"] = window.scrollPosition.lines
             entry["scroll_fraction"] = window.scrollPosition.fraction
+            entry["is_key"] = window.window.isKeyWindow
+            entry["first_responder"] = window.window.firstResponder === window.view
+            entry["focus_follows_mouse"] = window.store.config.focusFollowsMouse
             entry["cell_height"] = Int(window.renderer.cellSize.height)
             entry["title"] = window.window.title
             entry["subtitle"] = window.window.subtitle
