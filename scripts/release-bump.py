@@ -4,8 +4,8 @@
 Moves the Unreleased CHANGELOG entries under a new `## [X.Y.Z] - date` heading and
 updates the APP_VERSION/APP_BUILD defaults in scripts/build-app.sh plus the same
 defaults named in the scripts/make-dmg.sh comment. Called by tag-release.yml when
-a merge to main did not bump the version itself, so plain app merges automatically
-get a patch release PR that is merged through the required checks and tagged.
+a merge to main did not bump the version itself, so plain app merges cut a patch
+release commit on top of main that is tagged without pushing to protected main.
 """
 
 import datetime

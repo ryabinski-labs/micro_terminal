@@ -73,9 +73,25 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags origin main
-          if ! git merge-base --is-ancestor "${TAG}^{commit}" origin/main; then
-            echo "::error::${TAG} is not on main"
-            exit 1
+          TAG_COMMIT="$(git rev-parse "${TAG}^{commit}")"
+          if ! git merge-base --is-ancestor "${TAG_COMMIT}" origin/main; then
+            # Automatic patch releases tag a release commit on top of main because
+            # main protection blocks pushing the version bump. It must branch from
+            # a main commit and touch only the version/CHANGELOG files.
+            TAG_PARENT="$(git rev-parse -q --verify "${TAG_COMMIT}^" || true)"
+            if [ -z "$TAG_PARENT" ] || ! git merge-base --is-ancestor "$TAG_PARENT" origin/main; then
+              echo "::error::${TAG} is not on main and is not a release commit based on main"
+              exit 1
+            fi
+            while IFS= read -r changed; do
+              case "$changed" in
+                scripts/build-app.sh|scripts/make-dmg.sh|CHANGELOG.md) ;;
+                *)
+                  echo "::error::${TAG} is not a version/CHANGELOG release commit on main"
+                  exit 1
+                  ;;
+              esac
+            done < <(git diff --name-only "$TAG_PARENT" "$TAG_COMMIT")
           fi
           SOURCE_VERSION="$(sed -nE 's/^APP_VERSION="\$\{APP_VERSION:-([0-9]+\.[0-9]+\.[0-9]+)\}"/\1/p' scripts/build-app.sh)"
           if [ "$SOURCE_VERSION" != "$VERSION" ]; then
