@@ -9,9 +9,9 @@
 
 | Level | Scenarios | red | green | blocked | obsolete |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| unit | 77 | 0 | 77 | 0 | 0 |
+| unit | 79 | 0 | 79 | 0 | 0 |
 | integration | 8 | 0 | 8 | 0 | 0 |
-| acceptance | 29 | 0 | 29 | 0 | 0 |
+| acceptance | 32 | 0 | 32 | 0 | 0 |
 | **total** | **114** | 0 | 114 | 0 | 0 |
 
 ## Non-goals
@@ -1104,6 +1104,24 @@
 - **Test doubles:** real app; the harness delivers synthetic NSEvent scroll events through scrollWheel(with:)
 - **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_029_h`
 
+#### SC-029-i — A scrolled-back viewport always routes wheel events to the scrollback  `unit` `green`
+
+- **Given** each combination of mouse reporting and alternate screen with the viewport scrolled back
+- **When** the scroll target is chosen
+- **Then** the scrollback receives the gesture so the user can wheel back to the live bottom
+- **Oracle:** target == scrollback for every scrolledBack=true case AND target == mouseReports for mouseReporting=true, scrolledBack=false
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ScrollingTests.swift::TestSC_029_i`
+
+#### SC-029-j — Resuming a mouse-reporting or alternate-screen program while scrolled back does not strand the viewport  `acceptance` `green`
+
+- **Given** the built app with history after `seq 1 300`, scrolled up, then a mouse-reporting program in window 0 and an alternate-screen program in window 1
+- **When** each program starts, then the user Option-scrolls up in the mouse-reporting program and wheels down without Option
+- **Then** the viewport resets to the live bottom on the mode change, and a normal downward wheel returns it to the live bottom from a scrolled-back escape hatch
+- **Oracle:** scroll_lines > 0 before; scroll_lines == 0 after program start; option_scrolled == 3; returned lines == 0 AND fraction == 0; alternate-screen start lines == 0
+- **Test doubles:** real app; the harness delivers synthetic NSEvent scroll events and runs the real mouse probe
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_029_j`
+
 ### REQ-030 — CSI sequences with a `>`, `<`, or `=` private marker select a terminal extension and are ignored instead of being executed as the unmarked command, so output from tools that use kitty-keyboard or modifyOtherKeys sequences is not moved or erased.
 
 **Priority:** P0 · **Type:** functional · **PRD:** §5 S2 (colors and full-screen programs render like Terminal.app); A-001; user report 2026-12-07 (`claude mcp list` output disappeared)
@@ -1174,3 +1192,34 @@
 - **Oracle:** mark title == basename(R) + " — Session name" AND mark subtitle == ""
 - **Test doubles:** none — real app, real PTY, real shell
 - **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_031_d`
+
+### REQ-032 — Focus follows mouse is an optional setting, off by default, that makes a terminal window key and gives its terminal view first responder when the pointer hovers over it, so typing lands in that shell immediately.
+
+**Priority:** P2 · **Type:** functional · **PRD:** §5 S11; user request 2026-12-16 (focus on mouse hover, configurable in settings)
+
+#### SC-032-a — Focus follows mouse defaults off and round-trips through config  `unit` `green`
+
+- **Given** a default config and config text setting focus_follows_mouse to on, off, or an invalid value
+- **When** the config is serialized and parsed back
+- **Then** the default is off, on/off round-trip, and an invalid value warns and falls back to off
+- **Oracle:** Config().focusFollowsMouse == false AND serialized contains focus_follows_mouse = on AND parse warns once for maybe
+- **Test doubles:** none
+- **Test:** `Tests/TermCoreTests/ConfigTests.swift::TestSC_032_a`
+
+#### SC-032-b — Hovering a terminal window focuses its terminal view when enabled  `acceptance` `green`
+
+- **Given** the built app with focus_follows_mouse = on and two windows, with window 0's first responder cleared
+- **When** the user hovers over window 0
+- **Then** window 0's terminal view becomes first responder so typing goes to its shell
+- **Oracle:** before0 first_responder == false AND after0 first_responder == true AND focus_follows_mouse == true
+- **Test doubles:** real app; the harness invokes the same hover path as mouseEntered/mouseMoved
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_032_b`
+
+#### SC-032-c — Hovering a terminal window does not move focus when disabled  `acceptance` `green`
+
+- **Given** the built app with the default config and a window whose first responder was cleared
+- **When** the user hovers over the window
+- **Then** the first responder stays unset
+- **Oracle:** after0 first_responder == false AND focus_follows_mouse == false
+- **Test doubles:** real app; the harness invokes the same hover path as mouseEntered/mouseMoved
+- **Test:** `Tests/AcceptanceTests/AcceptanceTests.swift::TestSC_032_c`

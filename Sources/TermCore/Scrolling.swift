@@ -18,10 +18,13 @@ public enum ScrollInput {
     }
 
     /// Where a scroll gesture goes. Option always scrolls the scrollback, the same
-    /// escape hatch Option-drag gives selection in mouse-reporting programs.
+    /// escape hatch Option-drag gives selection in mouse-reporting programs. A viewport
+    /// that is already scrolled back into history also stays on the scrollback path so
+    /// the wheel can always return to the live bottom, even after a program enables
+    /// mouse reporting or the alternate screen.
     public static func target(mouseReporting: Bool, alternateScreen: Bool,
-                              optionHeld: Bool) -> Target {
-        if optionHeld { return .scrollback }
+                              optionHeld: Bool, scrolledBack: Bool = false) -> Target {
+        if optionHeld || scrolledBack { return .scrollback }
         if mouseReporting { return .mouseReports }
         if alternateScreen { return .arrowKeys }
         return .scrollback

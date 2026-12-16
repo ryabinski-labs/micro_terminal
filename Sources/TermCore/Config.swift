@@ -9,6 +9,7 @@ public struct Config: Equatable, Sendable {
     public var blur = false
     public var blurOpacity: Double = 0.85
     public var optionAsMeta = false
+    public var focusFollowsMouse = false
     public init() {}
 
     /// Parse ~/.config/micro_terminal/config. Returns the config and one message per
@@ -55,6 +56,12 @@ public struct Config: Equatable, Sendable {
                 case "off": config.optionAsMeta = false
                 default: invalid()
                 }
+            case "focus_follows_mouse":
+                switch value {
+                case "on": config.focusFollowsMouse = true
+                case "off": config.focusFollowsMouse = false
+                default: invalid()
+                }
             default:
                 invalid()
             }
@@ -72,6 +79,7 @@ public struct Config: Equatable, Sendable {
         blur = \(blur ? "on" : "off")
         blur_opacity = \(blurOpacity)
         option_as_meta = \(optionAsMeta ? "on" : "off")
+        focus_follows_mouse = \(focusFollowsMouse ? "on" : "off")
         """
     }
 }

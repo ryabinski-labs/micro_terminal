@@ -16,12 +16,13 @@ public final class SettingsWindowController {
     private var blurCheckbox: NSButton?
     private var opacitySlider: NSSlider?
     private var metaCheckbox: NSButton?
+    private var hoverCheckbox: NSButton?
     private var applyButton: NSButton?
     private var statusLabel: NSTextField?
 
     private init(store: ConfigStore) {
         self.store = store
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 340),
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 380),
                           styleMask: [.titled, .closable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.title = "Settings"
@@ -84,6 +85,12 @@ public final class SettingsWindowController {
             metaCheckbox?.frame = NSRect(x: 180, y: y, width: 100, height: 22)
             metaCheckbox?.state = config.optionAsMeta ? .on : .off
             content.addSubview(metaCheckbox!)
+        }; y -= 36
+        addLabel("Focus follows mouse"); do {
+            hoverCheckbox = NSButton(checkboxWithTitle: "on", target: self, action: #selector(hoverChanged))
+            hoverCheckbox?.frame = NSRect(x: 180, y: y, width: 100, height: 22)
+            hoverCheckbox?.state = config.focusFollowsMouse ? .on : .off
+            content.addSubview(hoverCheckbox!)
         }; y -= 44
 
         let status = NSTextField(labelWithString: "")
@@ -113,6 +120,11 @@ public final class SettingsWindowController {
     @objc private func metaChanged() {
         let on = metaCheckbox?.state == .on
         store.update { $0.optionAsMeta = on }
+    }
+
+    @objc private func hoverChanged() {
+        let on = hoverCheckbox?.state == .on
+        store.update { $0.focusFollowsMouse = on }
     }
 
     @objc private func applyAll() {

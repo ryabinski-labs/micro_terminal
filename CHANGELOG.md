@@ -6,6 +6,20 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Focus follows mouse: enable `focus_follows_mouse = on` in the config or check
+  **Focus follows mouse** in Settings to focus a terminal window and its shell as soon
+  as the pointer hovers over it. Off by default.
+
+### Fixed
+
+- Scrolling up into terminal history and then starting or resuming a full-screen or
+  mouse-reporting program (such as opencode) no longer leaves the viewport stuck with no
+  way to scroll back down. Entering the alternate screen or enabling mouse reporting
+  resets the viewport to the live screen, any scrolled-back viewport keeps wheel events on
+  the scrollback path until it reaches the bottom, and history shrinking clamps the offset.
+
 ## [1.0.9] - 2026-12-09
 
 Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.

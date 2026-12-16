@@ -509,6 +509,96 @@ struct AcceptanceTests {
         #expect(report?.marks?["wheel"]?.scroll_fraction == 0)
     }
 
+    // SC-029-j (regression) Scrolling up in history and then starting a program that
+    // enables mouse reporting or the alternate screen (a resumed TUI like opencode)
+    // resets the viewport to the live bottom, and Option-scrolling back with a normal
+    // wheel event always returns to the bottom instead of getting stuck.
+    @Test
+    func TestSC_029_j() throws {
+        let out = FileManager.default.temporaryDirectory
+            .appendingPathComponent("mouse-probe-\(UUID().uuidString).bin")
+        let probe = repoRoot.appendingPathComponent("Tests/Fixtures/mouse_probe.py").path
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 0, "command": "seq 1 300"],
+            ["op": "wait_idle", "window": 0, "seconds": 1],
+            ["op": "scroll", "window": 0, "points": Array(repeating: 3, count: 10)],
+            ["op": "mark", "name": "scrolled"],
+            ["op": "run", "window": 0,
+             "command": "MOUSE_PROBE_OUT=\(out.path) /usr/bin/python3 \(probe)"],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "mouse_started"],
+            ["op": "scroll", "window": 0, "points": [3], "precise": false, "modifiers": "option"],
+            ["op": "mark", "name": "option_scrolled"],
+            ["op": "scroll", "window": 0, "points": [-10_000]],
+            ["op": "mark", "name": "returned"],
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "run", "window": 1, "command": "seq 1 300"],
+            ["op": "wait_idle", "window": 1, "seconds": 1],
+            ["op": "scroll", "window": 1, "points": Array(repeating: 3, count: 10)],
+            ["op": "mark", "name": "alt_scrolled", "window": 1],
+            ["op": "run", "window": 1, "command": "printf '\\033[?1049h'; sleep 30"],
+            ["op": "wait", "seconds": 1],
+            ["op": "mark", "name": "alt_started", "window": 1],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 30) { $0.marks?["alt_started"] != nil }
+        #expect((report?.marks?["scrolled"]?.scroll_lines ?? 0) > 0)
+        #expect(report?.marks?["mouse_started"]?.scroll_lines == 0)
+        #expect(report?.marks?["mouse_started"]?.scroll_fraction == 0)
+        #expect(report?.marks?["option_scrolled"]?.scroll_lines == 3)
+        #expect(report?.marks?["returned"]?.scroll_lines == 0)
+        #expect(report?.marks?["returned"]?.scroll_fraction == 0)
+        #expect((report?.marks?["alt_scrolled"]?.scroll_lines ?? 0) > 0)
+        #expect(report?.marks?["alt_started"]?.scroll_lines == 0)
+        #expect(report?.marks?["alt_started"]?.scroll_fraction == 0)
+    }
+
+    // SC-032-b With focus follows mouse on, hovering a terminal window gives its
+    // terminal view first responder so typing lands there immediately.
+    @Test
+    func TestSC_032_b() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "clear_focus", "window": 0],
+            ["op": "mark", "name": "before0", "window": 0],
+            ["op": "hover", "window": 0],
+            ["op": "wait", "seconds": 0.3],
+            ["op": "mark", "name": "after0", "window": 0],
+            ["op": "hold"],
+        ], config: "version = 1\nfocus_follows_mouse = on\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["after0"] != nil }
+        #expect(report?.marks?["before0"]?.first_responder == false)
+        #expect(report?.marks?["after0"]?.first_responder == true)
+        #expect(report?.marks?["after0"]?.focus_follows_mouse == true)
+    }
+
+    // SC-032-c Focus follows mouse is off by default: hovering a terminal window must
+    // not take first responder from wherever focus already is.
+    @Test
+    func TestSC_032_c() throws {
+        let app = try AppHarness(script: [
+            windowStep(),
+            ["op": "wait", "seconds": 1],
+            ["op": "clear_focus", "window": 0],
+            ["op": "hover", "window": 0],
+            ["op": "wait", "seconds": 0.3],
+            ["op": "mark", "name": "after0", "window": 0],
+            ["op": "hold"],
+        ], config: "version = 1\n")
+        defer { app.terminate() }
+        let report = app.waitForReport(timeout: 20) { $0.marks?["after0"] != nil }
+        #expect(report?.marks?["after0"]?.first_responder == false)
+        #expect(report?.marks?["after0"]?.focus_follows_mouse == false)
+    }
+
     // SC-030-c (regression) Running the captured `claude mcp list` session in the real
     // app keeps every server line on screen. Oracle: the visible-text mark has all seven
     // "Connected" rows; the old ESC[<u-as-restore bug let the next prompt erase them.
