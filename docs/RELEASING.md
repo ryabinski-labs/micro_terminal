@@ -56,12 +56,14 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
 3. `./scripts/memtest.sh` passes.
 4. Patch releases are continuous. Any merge to `main` that changes the shipped app
    (`Sources/**`, `Resources/**`, `Package.swift`, or the build scripts) without a
-   version bump is deployed without a release PR: `.github/workflows/tag-release.yml`
-   computes the next patch version and build number, records it with
-   `scripts/release-bump.py` (the `APP_VERSION`/`APP_BUILD` defaults, the same defaults
-   named in `scripts/make-dmg.sh`, and the new `## [X.Y.Z]` CHANGELOG heading), commits
-   the bump to `main`, tags the bump commit, and dispatches the Release workflow. Docs,
-   tests, and CI-only changes do not release.
+   version bump is deployed automatically: `.github/workflows/tag-release.yml` computes
+   the next patch version and build number, records it with `scripts/release-bump.py`
+   (the `APP_VERSION`/`APP_BUILD` defaults, the same defaults named in
+   `scripts/make-dmg.sh`, and the new `## [X.Y.Z]` CHANGELOG heading), and opens a
+   release PR from a temporary branch. Because `main` requires a pull request and the
+   required checks, the workflow dispatches the check workflows on that branch, waits
+   for them to pass, squash-merges the PR, tags the merge commit, and dispatches the
+   Release workflow. Docs, tests, and CI-only changes do not release.
 5. Major/minor releases: open a release PR that bumps `APP_VERSION` and `APP_BUILD` in
    `scripts/build-app.sh`, updates the same defaults named in the `scripts/make-dmg.sh`
    comment, and moves the CHANGELOG entries under a `## [X.Y.Z]` heading. Merging tags
