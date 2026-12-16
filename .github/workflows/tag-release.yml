@@ -100,7 +100,7 @@ jobs:
           VERSION: ${{ steps.prepare.outputs.version }}
         run: |
           set -euo pipefail
-          BRANCH="release/v${VERSION}-${GITHUB_RUN_ID}"
+          BRANCH="release/v${VERSION}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -b "$BRANCH"
@@ -128,7 +128,8 @@ jobs:
             local run_id=""
             for _ in $(seq 1 120); do
               run_id="$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$workflow" \
-                --branch "$BRANCH" --limit 5 --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)"
+                --branch "$BRANCH" --event workflow_dispatch --limit 5 \
+                --json databaseId --jq '.[0].databaseId // empty' 2>/dev/null || true)"
               if [ -n "$run_id" ]; then break; fi
               sleep 2
             done
