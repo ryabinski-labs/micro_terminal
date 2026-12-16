@@ -6,6 +6,10 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.11] - 2026-12-16
+
+Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.
+
 ## [1.0.10] - 2026-12-16
 
 Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.
