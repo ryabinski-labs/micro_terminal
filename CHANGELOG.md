@@ -6,6 +6,10 @@ All notable changes to micro_terminal are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.0.10] - 2026-12-16
+
+Signed, notarized, stapled universal DMG published by the tag-driven Release workflow.
+
 ### Added
 
 - Focus follows mouse: enable `focus_follows_mouse = on` in the config or check
