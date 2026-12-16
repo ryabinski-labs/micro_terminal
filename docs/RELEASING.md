@@ -59,11 +59,13 @@ NOTARY_KEY_ID=XXXX NOTARY_ISSUER=00000000-0000-0000-0000-000000000000 \
    version bump is deployed automatically: `.github/workflows/tag-release.yml` computes
    the next patch version and build number, records it with `scripts/release-bump.py`
    (the `APP_VERSION`/`APP_BUILD` defaults, the same defaults named in
-   `scripts/make-dmg.sh`, and the new `## [X.Y.Z]` CHANGELOG heading), and opens a
-   release PR from a temporary branch. Because `main` requires a pull request and the
-   required checks, the workflow dispatches the check workflows on that branch, waits
-   for them to pass, squash-merges the PR, tags the merge commit, and dispatches the
-   Release workflow. Docs, tests, and CI-only changes do not release.
+   `scripts/make-dmg.sh`, and the new `## [X.Y.Z]` CHANGELOG heading) in a release
+   commit on top of `main`, tags that release commit, and dispatches the Release
+   workflow. Because `main` protection requires a pull request and checks, the release
+   commit is not pushed to `main`; it is reachable through its tag, and the Release
+   workflow verifies that it branches from a `main` commit and changes only
+   `scripts/build-app.sh`, `scripts/make-dmg.sh`, and `CHANGELOG.md`. Docs, tests, and
+   CI-only changes do not release.
 5. Major/minor releases: open a release PR that bumps `APP_VERSION` and `APP_BUILD` in
    `scripts/build-app.sh`, updates the same defaults named in the `scripts/make-dmg.sh`
    comment, and moves the CHANGELOG entries under a `## [X.Y.Z]` heading. Merging tags
